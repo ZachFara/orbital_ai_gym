@@ -319,6 +319,17 @@ holds; the policy has not been trained on them yet (C2).
 | `ToMars-v0`, pilot | `MarsLandingFromOrbit-v0`, pilot |
 | ![ToMars autopilot](docs/media/ToMars_autopilot.gif) | ![Mars landing from orbit by the pilot](docs/media/MarsLandingFromOrbit_autopilot.gif) |
 
+## Listing and baselines
+
+- Notebook: [`docs/quickstart_colab.ipynb`](docs/quickstart_colab.ipynb)
+  installs the package, runs a random policy, flies the scripted pilot
+  through the landing leg and renders it (open it in Colab from GitHub).
+- Reference policy: `docs/checkpoints/moon_landing_v0_ppo.zip` with its
+  model card in [`docs/hub/`](docs/hub/moon_landing_v0_ppo.md), ready for
+  the Hugging Face Hub (`sb3` library tag).
+- Gymnasium third-party listing and the Hub upload are sent by the
+  maintainer (see `PROGRESS.md`, D2).
+
 ## Spaces
 
 **Action** — `Box(-1, 1, (2,))`, or `(3,)` with `auto_stage=False`:

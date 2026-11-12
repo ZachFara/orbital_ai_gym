@@ -130,9 +130,18 @@ tests for new behaviour, PR merged, this file updated.
   owner: register `orbital-gym` on PyPI with this repo/workflow as a
   trusted publisher (environment `pypi`), then `git tag v0.1.0 && git push
   --tags`. Depends on B1.
-- [ ] **D2 Gymnasium third-party listing and Hub baselines.** PR to the
-  Gymnasium docs third-party page; SB3 baselines on the Hugging Face Hub;
-  a Colab for the easy rungs. Done: links in README. Depends on B3, D1.
+- [~] **D2 Gymnasium third-party listing and Hub baselines.** Prepared
+  locally (owner's rule: no external publishing without them): the Colab
+  quickstart `docs/quickstart_colab.ipynb` (install from GitHub, random
+  policy, the pilot through the landing leg, rendering), the Hub model card
+  `docs/hub/moon_landing_v0_ppo.md` for the committed checkpoint, a README
+  section linking both. Left for the owner: upload the checkpoint + card
+  to the Hub (`huggingface-cli upload <user>/orbital-gym-moon-landing-v0-ppo
+  docs/checkpoints/moon_landing_v0_ppo.zip`, card as README.md), open the
+  PR to Gymnasium's third-party environments page
+  (`docs/introduction/third_party_environments.md` in Farama-Foundation/Gymnasium)
+  after the PyPI release, then put the two links in the README. Depends on
+  B3, D1.
 
 ### E. Mars RL
 
@@ -175,4 +184,5 @@ hold; background training runs allowed; tasks strictly in listed order.
 
 ## Next steps
 
-1. C2 (fine-tune the lander under v1), then D1 onward in order.
+1. C2 (fine-tune under v1: run `ppo-v1-legs-ft2` in progress), the owner's
+   publishing steps for D1/D2, then E1 onward in order.
