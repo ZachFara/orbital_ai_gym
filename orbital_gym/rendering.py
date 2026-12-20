@@ -29,9 +29,12 @@ from typing import Any, ClassVar
 
 import numpy as np
 
+from .vehicle_art import build_vehicle, draw_stage, plume
+
 W, H = 960, 720
 ZOOM_STEP = 1.25  # per key press, wheel notch or button click
 ZOOM_MIN, ZOOM_MAX = 0.1, 50.0
+MIN_ROCKET_PX = 22.0  # the stack is never drawn shorter than this; the ship marker rings it
 
 SPACE = (5, 7, 16)
 SKY = (96, 154, 209)
@@ -134,6 +137,7 @@ class Renderer:
             (o, rng.uniform(250.0, 900.0), rng.uniform(40.0, 150.0))
             for o in (rng.uniform(-30000.0, 30000.0) for _ in range(34))
         ]
+        self._art = build_vehicle(env.rocket)
         self._span = None  # smoothed view half-width, m
         self.blend = 0.0  # smoothed rocket-view -> map-view factor
         self._fblend = 0.0  # smoothed planet-focus -> moon-focus factor
@@ -595,65 +599,60 @@ class Renderer:
 
         return at
 
-    def _draw_booster(self, at):
-        """Stage-1 booster with fins and interstage; base (engine) at x=0."""
-        pg = self.pg
-        pg.draw.polygon(
-            self.surf, BOOSTER, [at(0.0, 0.21), at(1.10, 0.21), at(1.10, -0.21), at(0.0, -0.21)]
-        )
-        pg.draw.polygon(self.surf, BOOSTER, [at(0.0, 0.21), at(0.45, 0.21), at(-0.06, 0.52)])
-        pg.draw.polygon(self.surf, BOOSTER, [at(0.0, -0.21), at(0.45, -0.21), at(-0.06, -0.52)])
-        pg.draw.polygon(
-            self.surf,
-            INTERSTAGE,
-            [at(1.10, 0.19), at(1.24, 0.19), at(1.24, -0.19), at(1.10, -0.19)],
-        )
+    def _vacuum(self) -> float:
+        """0 at sea level .. 1 with no air at all, around the body the rocket is bound to."""
+        fs, env = self.state, self.env
+        if fs.soi != "planet":
+            return 1.0
+        return 1.0 - min(1.0, env.planet.density(fs.altitude) / env.planet.rho0)
 
-    def _draw_upper(self, at, x0):
-        """Upper stage body + nose cone starting at rocket-frame x0."""
-        pg = self.pg
-        pg.draw.polygon(
-            self.surf,
-            BODY,
-            [at(x0, 0.18), at(x0 + 1.03, 0.18), at(x0 + 1.03, -0.18), at(x0, -0.18)],
-        )
-        pg.draw.polygon(
-            self.surf,
-            BODY_SHADE,
-            [at(x0, -0.09), at(x0 + 1.03, -0.09), at(x0 + 1.03, -0.18), at(x0, -0.18)],
-        )
-        pg.draw.polygon(
-            self.surf, BODY, [at(x0 + 1.02, 0.185), at(x0 + 1.47, 0.0), at(x0 + 1.02, -0.185)]
-        )
+    def _legs_out(self) -> bool:
+        """v1 touchdown rules: legs come down within 300 m of the surface or on contact."""
+        fs = self.state
+        if getattr(self.env, "touchdown", None) is None:
+            return False
+        _, cx, cy, _, radius, _ = self._soi()
+        return fs.contact or math.hypot(fs.x - cx, fs.y - cy) - radius < 300.0
 
     def _draw_rocket(self, cam):
         pg = self.pg
         fs = self.state
-        size = max(9.0, min(24.0, 24.0 * (1500.0 / self.view_span) ** 0.22))
+        art = self._art
+        base = art.stages[fs.stage].x0  # the stack's origin is the base of the current stage
+        # true scale up close; far away a minimum pixel length plus the ship marker
+        ppm = max(cam[2], MIN_ROCKET_PX / art.length_from(0))
 
         d = fs.debris
-        if d is not None:
+        if d is not None and fs.stage > 0:
             dx, dy, dtheta = d
-            dpos = self._to_screen(dx, dy, cam)
-            if self._on_screen(dpos, margin=100):
-                self._draw_booster(self._frame_fn((dx, dy), dtheta, size * 0.95, cam))
+            if self._on_screen(self._to_screen(dx, dy, cam), margin=100):
+                dat = self._frame_fn((dx, dy), dtheta, ppm, cam)
+                x0 = art.stages[fs.stage - 1].x0
+                draw_stage(pg, self.surf, lambda fx, fy: dat(fx - x0, fy), art, fs.stage - 1)
 
-        at = self._frame_fn((fs.x, fs.y), fs.theta, size, cam)
-        if fs.stage == 0:
-            self._draw_booster(at)
-            self._draw_upper(at, 1.24)
-        else:
-            self._draw_upper(at, 0.0)
-        if self.blend > 0.5:  # ship marker: easy to spot at planet scale
+        at0 = self._frame_fn((fs.x, fs.y), fs.theta, ppm, cam)
+
+        def at(fx, fy):
+            return at0(fx - base, fy)
+
+        legs = fs.stage == len(art.stages) - 1 and self._legs_out()
+        for i in range(fs.stage, len(art.stages)):
+            draw_stage(pg, self.surf, at, art, i, legs)
+        if self.blend > 0.5 or ppm > 1.5 * cam[2]:  # ship marker: easy to spot at planet scale
             pg.draw.circle(self.surf, ACCENT, self._to_screen(fs.x, fs.y, cam), 10, width=1)
 
         throttle = fs.throttle
         if throttle > 0.0 and fs.termination is None:
             flick = 1.0 + 0.22 * (np.random.random() - 0.5)
-            L = (0.6 + 1.9 * throttle) * flick
-            pg.draw.polygon(self.surf, FLAME_OUT, [at(0.02, 0.15), at(0.02, -0.15), at(-L, 0.0)])
+            L, hw = plume(art, fs.stage, throttle, self._vacuum())
+            L *= flick
             pg.draw.polygon(
-                self.surf, FLAME_IN, [at(0.02, 0.09), at(0.02, -0.09), at(-0.55 * L, 0.0)]
+                self.surf, FLAME_OUT, [at(base + 0.02, hw), at(base + 0.02, -hw), at(base - L, 0.0)]
+            )
+            pg.draw.polygon(
+                self.surf,
+                FLAME_IN,
+                [at(base + 0.02, 0.6 * hw), at(base + 0.02, -0.6 * hw), at(base - 0.55 * L, 0.0)],
             )
 
     # --- HUD --------------------------------------------------------------------
