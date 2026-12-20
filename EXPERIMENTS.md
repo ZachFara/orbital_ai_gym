@@ -522,19 +522,31 @@ On the protocol's 16 sites the two tie at 31%; on 48 sites v4 `best` is 15 point
 
 Outcome: pending.
 
-## MIT-922: SAC and TD3 on the practice ladder  (RUNNING)
+## 2026-12-20 - MIT-922: SAC and TD3 on the practice ladder  (FINISHED)
 
-Four runs of `scripts/train_offpolicy.py` (2M steps, 2 envs, 256x256 nets, UTD 0.25, buffer 1M, `exp/mit-922`
-at the PR's code, durable dir `/Users/user1/Ark/Development/active/orbital_runs/mit-922`, logs in `logs/`).
-Two sequential chains, started 2026-12-20 07:46 local: moon first (`MoonLandingFromOrbit-v0`, PPO recipe and
-curriculum, no BC), then orbit (`TwoStageToOrbit-v0`, native env). Throughput ~575 steps/s (SAC), ~760 (TD3),
-so ~1 h per run; ETA all four ~10:00 local. Rows join the benchmark table when they finish.
+Four runs of `scripts/train_offpolicy.py` (2M steps, 2 envs, 256x256 nets, UTD 0.25, buffer 1M, `exp/mit-922` at the PR's code, durable dir `/Users/user1/Ark/Development/active/orbital_runs/mit-922`, logs in `logs/`). Moon: `MoonLandingFromOrbit-v0` under the PPO recipe and curriculum, **no BC warm start or anchor**. Orbit: `TwoStageToOrbit-v0`, native env. MLflow (experiment moon-landing): `sac-moon-mit922` `0f109562`, `td3-moon-mit922` `8de8c5a1`, `sac-orbit-mit922` `937262ae`, `td3-orbit-mit922` `2e1dd0f0`. Hypotheses: moon, replay plus a tanh-bounded action might escape the engine-off trap PPO needed BC and a std floor for (expect to trail PPO 16/16 and the autopilot 81%); orbit, the late sparse duration reward makes the off-policy learners less reliable than the pilot (100%).
 
-- `sac-moon-mit922` (`0f109562`), `td3-moon-mit922` (`8de8c5a1`): chain PIDs 80639 (SAC), 80640 (TD3).
-- `sac-orbit-mit922`, `td3-orbit-mit922`: start when the moon run of the same chain ends.
+Benchmark protocol (`scripts/benchmark.py`, no `--phase-obs`, no VecNormalize file needed: none was saved) on `best.zip` and `final.zip`. `best` is the trainer's own pick from its periodic evals (every 200k steps); the step is read from the run log and the trainer's selection rule (moon: on-site + 0.1 x soft; orbit: success + 1e-6 x return).
 
-Hypothesis (moon): replay plus a tanh-bounded action may escape the engine-off trap that PPO needed BC and a std
-floor for; expect to trail the reference PPO (16/16) and the autopilot (81%). Hypothesis (orbit): the late sparse
-duration reward over 4000-step episodes makes the off-policy learners less reliable than the scripted pilot (100%).
+| run | ckpt | best at step | success | return | dv (m/s) | steps | outcomes |
+|---|---|---:|---:|---:|---:|---:|---|
+| sac-moon | best | 1.4M | 0% | -47 | 7444 | 216 | crashed 14, landed_moon 2 |
+| sac-moon | final | 2M | 0% | -312 | 9149 | 1595 | window_limit 12, crashed 2, escaped 2 |
+| td3-moon | best | 1.4M | 44% | 357 | 8710 | 231 | landed_moon_site 7, landed_moon 8, crashed 1 |
+| td3-moon | final | 2M | 38% | 312 | 8749 | 295 | landed_moon_site 6, landed_moon 8, crashed 2 |
+| sac-orbit | best | 0.6M | 0% | 3934 | 6888 | 4000 | time_limit 8 |
+| sac-orbit | final | 2M | 0% | -105 | 6888 | 642 | crashed 8 |
+| td3-orbit | best | 1.6M | 100% | 3930 | 5321 | 4000 | time_limit 8 |
+| td3-orbit | final | 2M | 0% | 2399 | 6888 | 2891 | crashed 8 |
 
-Outcome: pending.
+(The best steps for the moon runs and sac-orbit are inferred from the log and the selection rule, not recorded by the trainer. The success of the `best` rows is a pick on the same 16 or 8 protocol episodes it is scored on, so it is optimistic.) Rows are in the README and `docs/benchmark.md` tables.
+
+**td3-moon (FINISHED):** 38% on site at 2M (best 44%), 94% soft landings, the curriculum reached level 0.85. It lands softly but misses the 20 km site by a median 218 km (best at 1.4M: 54 km). *Takeaway: TD3 learns the descent without BC, but not to aim; PPO plus BC (16/16) is far ahead.*
+
+**sac-moon (FINISHED), failure mode:** on-site 0% in every eval. The policy never learned a landing: early evals (200k-800k) are 0% crash with the engine essentially off (miss 270-850 km, native about -10); from 1.0M it burns and crashes (62-100% crash at 1.0-1.6M, miss falling to 33 km at 1.6M); in the last 400k the miss grows to 975 km then 2,920 km (2M) and 12 of 16 benchmark episodes end `window_limit` (it flies a wide coast and never commits to a deorbit burn), with 2 `escaped`. Meanwhile its training-curriculum on-site was 83% at easy levels (level 0.60 at 1.5M, vs TD3's 0.85), so it solved the easy starts and did not carry over to the full distribution. *Takeaway: SAC without BC falls into the engine-off/escape trap PPO needed BC for.* Not diagnosed beyond the eval curve: entropy and alpha were not inspected.
+
+**td3-orbit (FINISHED), collapse after 1.6M:** eval success 0, 0, ... then **100% at 1.6M** (return 3,930, 8/8 `time_limit` = in orbit), then 0% at 1.8M (return 3,865) and 0% at 2M (1,660); the final weights crash 8/8 (return 2,399 on the benchmark). Returns were already 3,800-5,100 from 1.0M, so it was circling the success boundary rather than holding it. The 1.6M policy is `best.zip` and still scores 100% on the benchmark (same episodes). *Takeaway: TD3 can reach orbit on this env but does not keep it; the success is checkpoint luck unless the best checkpoint is kept.*
+
+**sac-orbit (FINISHED):** 0% success in every eval; returns jump between -101 and 3,900 (best 3,934 at 600k = survives 4000 steps without orbit); at 2M it crashes 8/8. *Takeaway: SAC on the sparse duration reward never reaches orbit; the autopilot (100%) is far ahead.*
+
+Follow-up ideas (no tickets opened): SAC/TD3 with the BC warm start and anchor, to make the comparison with PPO like for like; save a checkpoint on every new best by on-site success, not only on the coarse 200k grid; evaluate TD3-orbit 1.4M-2M checkpoints every 50k to see whether the collapse is a slow drift or a step; lower UTD, target-policy smoothing or a smaller LR to hold the orbit policy; inspect SAC's alpha and policy entropy on the moon; shaped orbit reward (the native one is sparse and late); more than one seed per run (each row here is one seed).
