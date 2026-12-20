@@ -92,7 +92,7 @@ class ToMarsEnv(TwoStageToOrbitEnv):
         self.home_rails = CircularRails(
             self.home_r, self.system.home_orbit_period, self.system.home_phase0
         )
-        self.planet_soi = self.home_r * (planet_obj.mu / self.star.mu) ** 0.4
+        planet_soi = self.home_r * (planet_obj.mu / self.star.mu) ** 0.4
         self.v_home = math.sqrt(self.star.mu / self.home_r)
         self._build_bodies()
 
@@ -124,6 +124,9 @@ class ToMarsEnv(TwoStageToOrbitEnv):
             attitude_control=attitude_control,
             hover_control=hover_control,
             render_mode=render_mode,
+            bodies=[self.sun_body, self.target_body],
+            frame=self.home_rails,
+            planet_soi=planet_soi,
         )
 
     def reset(self, *, seed: int | None = None, options: dict[str, Any] | None = None):
@@ -134,6 +137,7 @@ class ToMarsEnv(TwoStageToOrbitEnv):
         if options and "target_phase0" in options:
             self.target_phase0 = float(options["target_phase0"])
             self._build_bodies()
+            self.sim.bodies = [self.sun_body, self.target_body]
         self._orbit_angle = 0.0
         self._transfer = False
         self._last_ang = math.pi / 2.0
@@ -168,7 +172,6 @@ class ToMarsEnv(TwoStageToOrbitEnv):
             phase0=self.target_phase0,
             tidal=True,
         )
-        self.bodies = [self.sun_body, self.target_body]
         self.mars_soi = self.target_body.soi
         self.target_w = self.target_body.rails.rate if self.target_body.rails else 0.0
         # orbit circles the renderer draws around the star
@@ -254,28 +257,6 @@ class ToMarsEnv(TwoStageToOrbitEnv):
         return self.target_body.impact(
             self._rx, self._ry, self._vx, self._vy, self._time, self._site_angle
         )
-
-    def _is_escaping(self) -> bool:
-        # Planet-hyperbolic is the whole point of the transfer; only a
-        # star-hyperbolic trajectory (and not inside the target's SOI, where
-        # a landing may be imminent) counts as leaving for good.
-        if self._in_mars_soi():
-            return False
-        return self._helio_elements()[2] >= 0.0
-
-    # --- physics hook: star + target as tidal terms, target atmosphere -------
-
-    def _extra_acceleration(self, rx: float, ry: float, vx: float, vy: float):
-        ax = ay = 0.0
-        t = self._time
-        for body in self.bodies:
-            gx, gy = body.gravity(rx, ry, t)
-            ax += gx
-            ay += gy
-        dx, dy = self.target_body.drag(
-            rx, ry, vx, vy, t, self.rocket.stages[self._stage].cd_area, self._mass
-        )
-        return ax + dx, ay + dy
 
     # --- reward ----------------------------------------------------------------
 

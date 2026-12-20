@@ -62,7 +62,6 @@ mccabe.max-complexity = 12
 
 [tool.ruff.lint.per-file-ignores]
 # baseline: functions above the complexity limit when the gate was added
-"orbital_gym/missions/to_orbit.py" = ["C901"]
 "orbital_gym/rendering.py" = ["C901"]
 "orbital_gym/autopilots/*.py" = ["C901"]
 "scripts/fly_manual.py" = ["C901"]
@@ -89,7 +88,6 @@ exclude = ["^\\.venv/", "^\\.scratch/", "^cache/", "^models/", "^mlruns/"]
 [[tool.mypy.overrides]]
 module = [
     "orbital_gym.rendering",
-    "orbital_gym.missions.to_orbit",
     "orbital_gym.missions.orbit_and_return",
     "orbital_gym.missions.to_moon",
     "orbital_gym.missions.to_mars",
