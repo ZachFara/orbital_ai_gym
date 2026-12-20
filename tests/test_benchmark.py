@@ -35,3 +35,13 @@ def test_replace_table_swaps_only_the_marked_block() -> None:
 
     text = f"before\n{TABLE_START}\nold\n{TABLE_END}\nafter\n"
     assert replace_table(text, "new") == f"before\n{TABLE_START}\nnew\n{TABLE_END}\nafter\n"
+
+
+def test_phase_obs_flies_a_policy_trained_with_the_phase_channels() -> None:
+    """MIT-999: `make_env(..., phase_obs=True)` adds the 4 deorbit-phase channels (v4 policies)."""
+    from orbital_gym_baselines.benchmark import make_env
+
+    mars = "orbital_gym/MarsLandingFromOrbit-v0"
+    plain = make_env(mars, aids=True).observation_space.shape
+    phase = make_env(mars, aids=True, phase_obs=True).observation_space.shape
+    assert plain == (52,) and phase == (56,)

@@ -35,6 +35,9 @@ def main() -> None:
         ap.add_argument(
             f"--{algo}", action="append", default=[], metavar="ENV_ID=PATH", help="a model per env"
         )
+    ap.add_argument(
+        "--phase-obs", action="store_true", help="trained policies read the deorbit-phase channels"
+    )
     ap.add_argument("--episodes", type=int, default=None, help="override the protocol's count")
     ap.add_argument(
         "--record", default=None, help="directory for a GIF of the first episode of each row"
@@ -62,7 +65,7 @@ def main() -> None:
                 record = os.path.join(
                     args.record, f"{env_id.split('/')[-1].replace('-v0', '')}_{policy}.gif"
                 )
-            row = run(env_id, policy, models, args.episodes, record)
+            row = run(env_id, policy, models, args.episodes, record, args.phase_obs)
             if row is None:
                 continue
             rows.append(row)
