@@ -18,6 +18,7 @@ render = ["pygame>=2.5"]
 train = ["stable-baselines3>=2.3", "mlflow>=3", "imageio>=2.30", "moviepy>=2.1"]
 dev = [
     "pytest>=8",
+    "pillow>=10",
     "ruff>=0.14",
     "mypy>=1.19",
     "vulture>=2.14",
