@@ -12,7 +12,7 @@ eastward orbit meets it head-on at ~2 km/s closing speed), holds a low
 parking orbit, fires trans-lunar injection when the phasing solution enters
 its window, coasts out, and brakes retrograde into a soft off-site landing.
 Putting the touchdown ON the site is deliberately left to RL
-(the RL task in orbital_gym.rl starts from this pilot's flights).
+(the RL task in orbital_gym_baselines.rl starts from this pilot's flights).
 
 Run:  python scripts/autopilot_demo.py [--mission orbit|return|moon] [--planet easy|earth] [--render]
 """
@@ -23,15 +23,15 @@ import argparse
 import math
 
 import orbital_gym
-from orbital_gym.autopilots import (
+from orbital_gym.env import OrbitalEnv
+from orbital_gym.registry import orbit_and_return, to_mars, to_moon, two_stage_to_orbit
+from orbital_gym_baselines.autopilots import (
     Autopilot,
     MarsAutopilot,
     MoonAutopilot,
     ReturnAutopilot,
     lambert,
 )
-from orbital_gym.env import OrbitalEnv
-from orbital_gym.registry import orbit_and_return, to_mars, to_moon, two_stage_to_orbit
 
 __all__ = [
     "Autopilot",

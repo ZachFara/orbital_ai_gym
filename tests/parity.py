@@ -16,10 +16,9 @@ from typing import Any
 
 import gymnasium as gym
 import numpy as np
-
 import orbital_gym  # noqa: F401  (registers the ids)
-from orbital_gym.benchmark import autopilot_policy as _autopilot_policy
-from orbital_gym.benchmark import make_env, protocol, run_episode
+from orbital_gym_baselines.benchmark import autopilot_policy as _autopilot_policy
+from orbital_gym_baselines.benchmark import make_env, protocol, run_episode
 
 GOLDEN = Path(__file__).parent / "golden"
 STEPS = 500

@@ -20,7 +20,6 @@ import argparse
 
 import numpy as np
 import pygame
-
 from orbital_gym.registry import orbit_and_return, to_moon, two_stage_to_orbit
 
 

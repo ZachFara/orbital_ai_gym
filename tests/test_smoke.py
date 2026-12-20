@@ -5,7 +5,6 @@ from typing import Any
 
 import gymnasium as gym
 import numpy as np
-
 import orbital_gym
 
 ENV_IDS = (

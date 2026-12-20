@@ -6,7 +6,7 @@
     python scripts/train_moon_rl.py --eval 32 --model models/my-run/best.zip
     python scripts/train_moon_rl.py --watch models/my-run/best.zip
 
-Every flag is a field of `orbital_gym.rl.trainer.TrainConfig` (reward knobs
+Every flag is a field of `orbital_gym_baselines.rl.trainer.TrainConfig` (reward knobs
 as `--r-<field>`); the defaults are the recipe behind the reference result.
 Runs are logged to MLflow through `scripts/explog.py`.
 """
@@ -22,9 +22,8 @@ from typing import Any
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import explog
-
-from orbital_gym.rl.trainer import TrainConfig, TrainingRun, evaluate_checkpoint
-from orbital_gym.rl.wrappers import RewardConfig
+from orbital_gym_baselines.rl.trainer import TrainConfig, TrainingRun, evaluate_checkpoint
+from orbital_gym_baselines.rl.wrappers import RewardConfig
 
 
 def _add_fields(parser: argparse.ArgumentParser, cls: type, prefix: str = "") -> None:

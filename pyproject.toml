@@ -3,19 +3,17 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "orbital-gym"
+# The workspace root: no code of its own. `uv pip install -e ".[dev,render,train]"`
+# installs both packages (packages/orbital-gym, packages/orbital-gym-baselines)
+# editable plus the dev tools.
+name = "orbital-gym-workspace"
 version = "0.1.0"
-description = "2D two-stage-to-orbit Gymnasium environment: climb out of the atmosphere, then stay there."
-readme = "README.md"
 requires-python = ">=3.10"
-dependencies = [
-    "gymnasium>=1.0",
-    "numpy>=1.24",
-]
+dependencies = ["orbital-gym", "orbital-gym-baselines"]
 
 [project.optional-dependencies]
-render = ["pygame>=2.5"]
-train = ["stable-baselines3>=2.3", "mlflow>=3", "imageio>=2.30", "moviepy>=2.1"]
+render = ["orbital-gym[render]"]
+train = ["orbital-gym-baselines[train]"]
 dev = [
     "pytest>=8",
     "pillow>=10",
@@ -27,11 +25,15 @@ dev = [
     "types-setuptools",
 ]
 
-[tool.setuptools.packages.find]
-include = ["orbital_gym*"]
+[tool.uv.workspace]
+members = ["packages/*"]
 
-[tool.setuptools.package-data]
-orbital_gym = ["data/*.npz"]
+[tool.uv.sources]
+orbital-gym = { workspace = true }
+orbital-gym-baselines = { workspace = true }
+
+[tool.setuptools]
+packages = []
 
 # ---------------------------------------------------------------------------
 # Quality gates. `make check` runs every tool below; pre-commit and CI run
@@ -62,8 +64,8 @@ mccabe.max-complexity = 12
 
 [tool.ruff.lint.per-file-ignores]
 # baseline: functions above the complexity limit when the gate was added
-"orbital_gym/rendering.py" = ["C901"]
-"orbital_gym/autopilots/*.py" = ["C901"]
+"packages/orbital-gym/src/orbital_gym/rendering.py" = ["C901"]
+"packages/orbital-gym-baselines/src/orbital_gym_baselines/autopilots/*.py" = ["C901"]
 "scripts/fly_manual.py" = ["C901"]
 # SLF001 (decision 0011 section 8): the renderer and pilots read env.state, never env._x.
 # tests may inspect the unit they test; the rest are temporary and each is removed by its ticket
@@ -74,9 +76,9 @@ python_version = "3.10"
 strict = true
 warn_unreachable = true
 explicit_package_bases = true
-mypy_path = "."
+mypy_path = ["packages/orbital-gym/src", "packages/orbital-gym-baselines/src", "."]
 ignore_missing_imports = true
-exclude = ["^\\.venv/", "^\\.scratch/", "^cache/", "^models/", "^mlruns/"]
+exclude = ["^\\.venv/", "^packages/[^/]+/build/", "^\\.scratch/", "^cache/", "^models/", "^mlruns/"]
 
 # baseline: modules written before the type gate are not type-checked until
 # the PROGRESS.md burn-down task that removes their entry (decision 0002).
@@ -84,8 +86,9 @@ exclude = ["^\\.venv/", "^\\.scratch/", "^cache/", "^models/", "^mlruns/"]
 [[tool.mypy.overrides]]
 module = [
     "orbital_gym.rendering",
-    "orbital_gym.rl.landing",
-    "orbital_gym.autopilots.*",
+    "orbital_gym.practice",
+    "orbital_gym_baselines.starts",
+    "orbital_gym_baselines.autopilots.*",
     "scripts.autopilot_demo",
     "scripts.fly_manual",
     "scripts.fly_moon_policy",
@@ -99,63 +102,57 @@ ignore_errors = true
 
 [tool.vulture]
 min_confidence = 80
-paths = ["orbital_gym", "scripts", "tools"]
+paths = ["packages", "scripts", "tools"]
 
 [tool.importlinter]
-root_packages = ["orbital_gym", "scripts", "tests", "tools"]
+root_packages = ["orbital_gym", "orbital_gym_baselines", "scripts", "tests", "tools"]
 include_external_packages = false
+
+[[tool.importlinter.contracts]]
+name = "the env package never imports the baselines (decision 0011 section 8)"
+type = "forbidden"
+source_modules = ["orbital_gym"]
+forbidden_modules = ["orbital_gym_baselines", "scripts", "tests", "tools"]
 
 [[tool.importlinter.contracts]]
 name = "presets and kinematics are the bottom layer"
 type = "forbidden"
 source_modules = ["orbital_gym.presets", "orbital_gym.kinematics"]
-forbidden_modules = ["orbital_gym.bodies", "orbital_gym.guidance", "orbital_gym.missions", "orbital_gym.rendering", "orbital_gym.vehicle_art", "orbital_gym.rl", "orbital_gym.autopilots"]
+forbidden_modules = ["orbital_gym.bodies", "orbital_gym.guidance", "orbital_gym.missions", "orbital_gym.rendering", "orbital_gym.vehicle_art", "orbital_gym.practice"]
 
 [[tool.importlinter.contracts]]
 name = "bodies and guidance sit on presets and kinematics only"
 type = "forbidden"
 source_modules = ["orbital_gym.bodies", "orbital_gym.guidance"]
-forbidden_modules = ["orbital_gym.missions", "orbital_gym.rendering", "orbital_gym.rl", "orbital_gym.autopilots"]
+forbidden_modules = ["orbital_gym.missions", "orbital_gym.rendering", "orbital_gym.practice"]
 
 [[tool.importlinter.contracts]]
 name = "missions do not import the layers above them"
 type = "forbidden"
 source_modules = ["orbital_gym.missions"]
-forbidden_modules = ["orbital_gym.rl", "orbital_gym.autopilots", "orbital_gym.env", "orbital_gym.registry", "orbital_gym.rendering"]
+forbidden_modules = ["orbital_gym.env", "orbital_gym.registry", "orbital_gym.rendering", "orbital_gym.practice"]
 
 [[tool.importlinter.contracts]]
 name = "env does not import the registry (rendering only lazily, inside render)"
 type = "forbidden"
 source_modules = ["orbital_gym.env"]
-forbidden_modules = ["orbital_gym.registry", "orbital_gym.rl", "orbital_gym.autopilots"]
+forbidden_modules = ["orbital_gym.registry", "orbital_gym.practice"]
 allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]
 name = "rendering is a view: duck-typed on the env, imports no mission"
 type = "forbidden"
 source_modules = ["orbital_gym.rendering", "orbital_gym.vehicle_art"]
-forbidden_modules = ["orbital_gym.missions", "orbital_gym.env", "orbital_gym.registry", "orbital_gym.rl", "orbital_gym.autopilots"]
+forbidden_modules = ["orbital_gym.missions", "orbital_gym.env", "orbital_gym.registry", "orbital_gym.practice"]
 
 [[tool.importlinter.contracts]]
-name = "the package never imports scripts or tests"
+name = "autopilots do not import the rl code, the start-state generator or the benchmark"
 type = "forbidden"
-source_modules = ["orbital_gym"]
-forbidden_modules = ["scripts", "tests", "tools"]
+source_modules = ["orbital_gym_baselines.autopilots"]
+forbidden_modules = ["orbital_gym_baselines.rl", "orbital_gym_baselines.starts", "orbital_gym_baselines.benchmark"]
 
 [[tool.importlinter.contracts]]
-name = "autopilots sit above missions and below rl"
+name = "the packages never import scripts, tests or tools"
 type = "forbidden"
-source_modules = ["orbital_gym.missions", "orbital_gym.rendering", "orbital_gym.vehicle_art", "orbital_gym.presets"]
-forbidden_modules = ["orbital_gym.autopilots"]
-
-[[tool.importlinter.contracts]]
-name = "tests and tools are leaves"
-type = "forbidden"
-source_modules = ["orbital_gym", "scripts"]
+source_modules = ["orbital_gym", "orbital_gym_baselines", "scripts"]
 forbidden_modules = ["tests", "tools"]
-
-[[tool.importlinter.contracts]]
-name = "the training aids (rl.wrappers) sit above the env: the env side never imports them"
-type = "forbidden"
-source_modules = ["orbital_gym.env", "orbital_gym.registry", "orbital_gym.missions", "orbital_gym.simulation", "orbital_gym.rendering", "orbital_gym.guidance"]
-forbidden_modules = ["orbital_gym.rl.wrappers"]

@@ -1,5 +1,5 @@
 /**
- * The training aids of the landing task as optional wrappers (port of orbital_gym/rl/wrappers.py, decision
+ * The training aids of the landing task as optional wrappers (port of orbital_gym_baselines/rl/wrappers.py, decision
  * 0012). A PracticeEnv is the native task; `referenceRecipe(practice)` composes the shaped reward, the guidance
  * channels and the lander action frame that the trained policies (ppo-zem-v15, ppo-v1-legs-ft2) were trained on.
  */

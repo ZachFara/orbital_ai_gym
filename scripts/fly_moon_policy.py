@@ -24,10 +24,9 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from orbital_gym.practice import LANDING_ENVS
+from orbital_gym_baselines.rl.wrappers import reference_recipe
 from stable_baselines3 import PPO
-
-from orbital_gym.rl.landing import LANDING_ENVS
-from orbital_gym.rl.wrappers import reference_recipe
 
 
 def fly(

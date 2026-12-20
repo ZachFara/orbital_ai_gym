@@ -5,16 +5,16 @@ VULTURE ?= .venv/bin/vulture
 LINT_IMPORTS ?= .venv/bin/lint-imports
 PYTEST ?= .venv/bin/pytest
 
-SRC = orbital_gym scripts tests tools
+SRC = packages scripts tests tools
 
-.PHONY: check parity fmt setup hooks
+.PHONY: check parity wheels fmt setup hooks
 
 # The one check. Pre-commit and CI run exactly this target.
 check:
 	$(RUFF) format --check $(SRC)
 	$(RUFF) check $(SRC)
 	$(MYPY) $(SRC)
-	$(VULTURE) orbital_gym scripts tools --min-confidence 80
+	$(VULTURE) packages scripts tools --min-confidence 80
 	$(LINT_IMPORTS)
 	$(PY) tools/check_layout.py
 	SDL_VIDEODRIVER=dummy $(PYTEST) -q
@@ -23,6 +23,11 @@ check:
 # CI runs this after `check`.
 parity:
 	SDL_VIDEODRIVER=dummy $(PYTEST) -q -m slow tests/test_parity.py tests/test_replays.py
+
+# Build both wheels and prove the env package stands alone: install only the
+# orbital-gym wheel in a clean venv and run every id for 10 steps.
+wheels:
+	tools/wheel_smoke.sh
 
 # Apply the formatter and ruff's safe fixes.
 fmt:

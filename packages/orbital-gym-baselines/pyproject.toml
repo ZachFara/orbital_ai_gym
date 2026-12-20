@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "orbital-gym-baselines"
+version = "0.1.0"
+description = "Baselines for orbital-gym: scripted pilots, the RL training aids and trainer, the benchmark protocol."
+requires-python = ">=3.10"
+dependencies = [
+    "orbital-gym",
+    "numpy>=1.24",
+]
+
+[project.optional-dependencies]
+train = ["stable-baselines3>=2.3", "mlflow>=3", "imageio>=2.30", "moviepy>=2.1"]
+
+[tool.uv.sources]
+orbital-gym = { workspace = true }
+
+[tool.setuptools.packages.find]
+where = ["src"]

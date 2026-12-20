@@ -17,6 +17,13 @@ resolution-markers = [
     "python_full_version < '3.11'",
 ]
 
+[manifest]
+members = [
+    "orbital-gym",
+    "orbital-gym-baselines",
+    "orbital-gym-workspace",
+]
+
 [[package]]
 name = "aiohappyeyeballs"
 version = "2.7.1"
@@ -4224,7 +4231,7 @@ wheels = [
 [[package]]
 name = "orbital-gym"
 version = "0.1.0"
-source = { editable = "." }
+source = { editable = "packages/orbital-gym" }
 dependencies = [
     { name = "gymnasium" },
     { name = "numpy", version = "2.2.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
@@ -4233,20 +4240,30 @@ dependencies = [
 ]
 
 [package.optional-dependencies]
-dev = [
-    { name = "import-linter", version = "2.15", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
-    { name = "import-linter", version = "2.16", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
-    { name = "mypy" },
-    { name = "pre-commit", version = "4.6.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
-    { name = "pre-commit", version = "4.7.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
-    { name = "pytest" },
-    { name = "ruff" },
-    { name = "types-setuptools" },
-    { name = "vulture" },
-]
 render = [
     { name = "pygame" },
 ]
+
+[package.metadata]
+requires-dist = [
+    { name = "gymnasium", specifier = ">=1.0" },
+    { name = "numpy", specifier = ">=1.24" },
+    { name = "pygame", marker = "extra == 'render'", specifier = ">=2.5" },
+]
+provides-extras = ["render"]
+
+[[package]]
+name = "orbital-gym-baselines"
+version = "0.1.0"
+source = { editable = "packages/orbital-gym-baselines" }
+dependencies = [
+    { name = "numpy", version = "2.2.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
+    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.11.*'" },
+    { name = "numpy", version = "2.5.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "orbital-gym" },
+]
+
+[package.optional-dependencies]
 train = [
     { name = "imageio", version = "2.38.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
     { name = "imageio", version = "2.38.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
@@ -4257,18 +4274,56 @@ train = [
 
 [package.metadata]
 requires-dist = [
-    { name = "gymnasium", specifier = ">=1.0" },
     { name = "imageio", marker = "extra == 'train'", specifier = ">=2.30" },
-    { name = "import-linter", marker = "extra == 'dev'", specifier = ">=2.3" },
     { name = "mlflow", marker = "extra == 'train'", specifier = ">=3" },
     { name = "moviepy", marker = "extra == 'train'", specifier = ">=2.1" },
-    { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.19" },
     { name = "numpy", specifier = ">=1.24" },
+    { name = "orbital-gym", editable = "packages/orbital-gym" },
+    { name = "stable-baselines3", marker = "extra == 'train'", specifier = ">=2.3" },
+]
+provides-extras = ["train"]
+
+[[package]]
+name = "orbital-gym-workspace"
+version = "0.1.0"
+source = { editable = "." }
+dependencies = [
+    { name = "orbital-gym" },
+    { name = "orbital-gym-baselines" },
+]
+
+[package.optional-dependencies]
+dev = [
+    { name = "import-linter", version = "2.15", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
+    { name = "import-linter", version = "2.16", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
+    { name = "mypy" },
+    { name = "pillow" },
+    { name = "pre-commit", version = "4.6.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
+    { name = "pre-commit", version = "4.7.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
+    { name = "pytest" },
+    { name = "ruff" },
+    { name = "types-setuptools" },
+    { name = "vulture" },
+]
+render = [
+    { name = "orbital-gym", extra = ["render"] },
+]
+train = [
+    { name = "orbital-gym-baselines", extra = ["train"] },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "import-linter", marker = "extra == 'dev'", specifier = ">=2.3" },
+    { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.19" },
+    { name = "orbital-gym", editable = "packages/orbital-gym" },
+    { name = "orbital-gym", extras = ["render"], marker = "extra == 'render'", editable = "packages/orbital-gym" },
+    { name = "orbital-gym-baselines", editable = "packages/orbital-gym-baselines" },
+    { name = "orbital-gym-baselines", extras = ["train"], marker = "extra == 'train'", editable = "packages/orbital-gym-baselines" },
+    { name = "pillow", marker = "extra == 'dev'", specifier = ">=10" },
     { name = "pre-commit", marker = "extra == 'dev'", specifier = ">=4" },
-    { name = "pygame", marker = "extra == 'render'", specifier = ">=2.5" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.14" },
-    { name = "stable-baselines3", marker = "extra == 'train'", specifier = ">=2.3" },
     { name = "types-setuptools", marker = "extra == 'dev'" },
     { name = "vulture", marker = "extra == 'dev'", specifier = ">=2.14" },
 ]

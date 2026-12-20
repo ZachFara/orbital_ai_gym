@@ -7,9 +7,9 @@ from __future__ import annotations
 import math
 
 import numpy as np
+from orbital_gym.env import OrbitalEnv
+from orbital_gym.kinematics import wrap_pi as _wrap_pi
 
-from ..env import OrbitalEnv
-from ..kinematics import wrap_pi as _wrap_pi
 from .base import LocalState, Pilot
 
 

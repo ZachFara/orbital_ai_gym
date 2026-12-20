@@ -26,6 +26,8 @@ import gymnasium as gym
 import mlflow
 import numpy as np
 import torch as th
+from orbital_gym.guidance import Guidance
+from orbital_gym.practice import LANDING_ENVS, LandingEnv, StateBank, load_bank
 from stable_baselines3 import PPO
 from stable_baselines3.common.callbacks import BaseCallback
 from stable_baselines3.common.utils import explained_variance
@@ -38,8 +40,6 @@ from stable_baselines3.common.vec_env import (
 )
 from torch.nn import functional as F
 
-from ..guidance import Guidance
-from .landing import LANDING_ENVS, LandingEnv, StateBank, load_bank
 from .wrappers import (
     REFERENCE_GAMMA,
     REFERENCE_REWARD,
@@ -58,7 +58,7 @@ class TrainConfig:
 
     name: str = ""
     hypothesis: str = ""
-    task: str = "moon"  # which landing task (orbital_gym.rl.landing.LANDING_ENVS)
+    task: str = "moon"  # which landing task (orbital_gym.practice.LANDING_ENVS)
     steps: int = 30_000_000
     envs: int = 8
     n_steps: int = 1024

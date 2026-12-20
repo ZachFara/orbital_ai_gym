@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "orbital-gym"
+version = "0.1.0"
+description = "2D rocket missions as Gymnasium environments: orbit, return, Moon, Mars, and a landing practice ladder."
+requires-python = ">=3.10"
+dependencies = [
+    "gymnasium>=1.0",
+    "numpy>=1.24",
+]
+
+[project.optional-dependencies]
+render = ["pygame>=2.5"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+orbital_gym = ["data/*.npz"]

@@ -5,7 +5,6 @@ from __future__ import annotations
 import math
 
 import pytest
-
 from orbital_gym.presets import ROCKETS
 from orbital_gym.vehicle_art import build_vehicle, plume
 

@@ -7,9 +7,8 @@ import dataclasses
 
 import pytest
 import torch as th
-
-from orbital_gym.rl.trainer import TrainConfig, summarize, widen_policy_params
-from orbital_gym.rl.wrappers import RewardConfig
+from orbital_gym_baselines.rl.trainer import TrainConfig, summarize, widen_policy_params
+from orbital_gym_baselines.rl.wrappers import RewardConfig
 
 
 def test_defaults_are_the_reference_recipe() -> None:

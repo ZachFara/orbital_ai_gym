@@ -3,7 +3,6 @@
 import math
 
 import pytest
-
 from orbital_gym.bodies import Atmosphere, CelestialBody, CircularRails
 from orbital_gym.kinematics import impact_point, wrap_pi
 from orbital_gym.presets import MOONS, PLANETS, SYSTEMS

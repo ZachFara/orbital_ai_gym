@@ -16,7 +16,8 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from orbital_gym.benchmark import ENV_IDS
+from orbital_gym_baselines.benchmark import ENV_IDS
+
 from tests import parity
 
 

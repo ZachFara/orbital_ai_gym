@@ -5,8 +5,7 @@ from __future__ import annotations
 import math
 
 import numpy as np
-
-from ..kinematics import TWO_PI
+from orbital_gym.kinematics import TWO_PI
 
 
 def lambert(mu: float, r1v, r2v, dt: float, prograde: bool = True):

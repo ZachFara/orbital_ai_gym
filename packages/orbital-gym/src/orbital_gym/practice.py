@@ -1,4 +1,4 @@
-"""A powered landing as an RL task: from a low parking orbit around a body
+"""The practice ids: a powered landing as an RL task: from a low parking orbit around a body
 on rails (the moon of ToMoon, the Mars-like target of ToMars) to a soft
 touchdown on a randomly placed site.
 
@@ -12,7 +12,7 @@ poses exactly that, once per mission (`LandingTask`).
 
 What this env changes relative to the raw mission env (none of it touches
 the physics; observation, action and reward stay the mission's own, decision
-0012; the training aids are wrappers in `rl/wrappers.py`):
+0012; the training aids are wrappers in `orbital_gym_baselines.rl.wrappers`):
 
   * Start states come from a bank of expert states (every step of the
     pilot's from-orbit segment, for many sites). A curriculum level in
@@ -43,20 +43,18 @@ import gymnasium as gym
 import numpy as np
 from gymnasium import spaces
 
-from ..kinematics import wrap_pi as _wrap_pi
-from ..registry import to_mars, to_moon
-from ..touchdown import TouchdownRules
+from .kinematics import wrap_pi as _wrap_pi
+from .registry import to_mars, to_moon
+from .touchdown import TouchdownRules
 
-SNAP_SKIP = ("_renderer",)
-POST_CAPTURE = ("moon_orbit", "deorbit", "pdescend")
-# the shipped start-state files (orbital_gym/data), see save_bank / load_bank
+# the shipped start-state files (orbital_gym/data), written by orbital_gym_baselines.starts
 SCHEMA_VERSION = "1"
 BANK_PATH = "moon_v0_starts.npz"
 MARS_BANK_PATH = "mars_v0_starts.npz"
 MOON_V1_BANK_PATH = "moon_v1_starts.npz"
 
 
-def _fields(env: Any) -> dict[str, tuple[Any, str]]:
+def state_fields(env: Any) -> dict[str, tuple[Any, str]]:
     """The start-state file's key names (the old private env fields) -> where
     each lives now: (object, attribute). Temporary: MIT-898 replaces the file
     format with `StartStates`."""
@@ -90,18 +88,9 @@ def _fields(env: Any) -> dict[str, tuple[Any, str]]:
     return f
 
 
-def snapshot(env: Any) -> dict:
-    d = {k: copy.deepcopy(getattr(o, a)) for k, (o, a) in _fields(env).items()}
-    d["_debris"] = None
-    d["_target_theta"] = env.sim.vehicle.theta
-    d["_substeps"] = env.sim.substeps
-    d["_required_angle"] = env.mission.hold.required
-    return d
-
-
 def restore(env: Any, snap: dict) -> None:
     env.sim.event = None  # a start state is mid-flight: nothing has ended it
-    for k, (o, a) in _fields(env).items():
+    for k, (o, a) in state_fields(env).items():
         if k in snap:
             setattr(o, a, copy.deepcopy(snap[k]))
 
@@ -134,42 +123,6 @@ class StateBank:
             self._by_ttl = d
             self._ttls = np.array(sorted(d))
         return self._by_ttl, self._ttls
-
-
-def save_bank(bank: StateBank, path: str, meta: dict[str, str]) -> None:
-    """Write `bank` as one npz (no pickle): a column per state field, plus the
-    entries' metadata, the prefix and `meta` (schema_version, env_id,
-    generator_commit, ...)."""
-    snaps = [e.snap for e in bank.entries]
-    keys = [k for k in snaps[0] if k != "_trail"]  # the trail restarts at the vehicle
-    cols: dict[str, np.ndarray] = {}
-    none_keys = []
-    for k in keys:
-        vals = [s[k] for s in snaps]
-        if all(v is None for v in vals):
-            none_keys.append(k)
-            continue
-        kind = {bool: np.bool_, int: np.int64, float: np.float64}[type(vals[0])]
-        cols["s" + k] = np.array(vals, dtype=kind)
-    entry_row = next(i for i, s in enumerate(snaps) if s == bank.orbit_entry)
-    np.savez_compressed(
-        path,
-        snap_keys=np.array([k for k in keys if k not in none_keys]),
-        none_keys=np.array(none_keys, dtype=str),
-        orbit_entry=entry_row,
-        ttl=np.array([e.ttl for e in bank.entries], dtype=np.int64),
-        site=np.array([e.site for e in bank.entries]),
-        mode=np.array([e.mode for e in bank.entries]),
-        touch=np.array([e.touch for e in bank.entries]),
-        act=np.array([e.act for e in bank.entries], dtype=np.float32),
-        prefix_actions=np.array(bank.prefix_actions, dtype=np.float32),
-        prefix_return=bank.prefix_return,
-        handoff=bank.handoff,
-        descent_len=bank.descent_len,
-        max_ttl=bank.max_ttl,
-        meta=np.array(json.dumps(meta)),
-        **cols,
-    )
 
 
 def load_bank(name: str = BANK_PATH, task: LandingTask | None = None) -> StateBank:
@@ -526,7 +479,7 @@ class FromOrbit(LandingEnv):
     observation is the mission's own plus the time left in the window, the
     action the mission's own (hover-relative exponential throttle, direction
     in the planet-local frame), the reward the mission's own; the training
-    aids are wrappers (`rl.wrappers`, `reference_recipe`). The knobs are the
+    aids are wrappers (`orbital_gym_baselines.rl.wrappers`, `reference_recipe`). The knobs are the
     practice ones: `level` (0 = the last metres before touchdown, 1 = anywhere
     from parking-orbit entry), `site_noise` (how far the site is
     re-randomised from the expert's) and `nominal` (every episode starts at

@@ -9,12 +9,12 @@ from typing import Any
 
 import gymnasium as gym
 import numpy as np
-import pytest
-
 import orbital_gym  # noqa: F401
-from orbital_gym.autopilots import MoonAutopilot
+import pytest
 from orbital_gym.registry import to_moon
 from orbital_gym.touchdown import TouchdownRules
+from orbital_gym_baselines.autopilots import MoonAutopilot
+
 from tests.helpers import teleport
 
 OFF = np.array([-1.0, 0.0, 0.0], dtype=np.float32)

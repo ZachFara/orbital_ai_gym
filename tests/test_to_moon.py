@@ -1,8 +1,8 @@
 import gymnasium as gym
 import numpy as np
 import pytest
-
 from orbital_gym.registry import to_moon
+
 from tests.helpers import teleport
 
 IDLE = np.array([-1.0, 0.0, 0.0], dtype=np.float32)  # throttle 0, hold attitude
@@ -104,9 +104,9 @@ def test_moon_autopilot_soft_lands_on_the_moon():
     """The scripted pilot flies the full profile on the "moon" rocket:
     hold, transfer, retro braking, and a soft touchdown. It lands well off
     the site -- putting it ON the site is the learning problem
-    (orbital_gym.rl), not the autopilot's job.
+    (orbital_gym_baselines.rl), not the autopilot's job.
     """
-    from orbital_gym.autopilots import MoonAutopilot
+    from orbital_gym_baselines.autopilots import MoonAutopilot
 
     env = to_moon()
     _obs, info = env.reset()
