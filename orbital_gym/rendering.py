@@ -39,7 +39,8 @@ MIN_ROCKET_PX = 22.0  # the stack is never drawn shorter than this; the ship mar
 ZOOM_STEP = 1.25  # per key press, wheel notch or button click (manual camera)
 SPAN_MIN = 100.0  # manual view half-width floor, m (a 200 m wide view)
 LADDER_BASE, LADDER_RATIO = 120.0, 2.0  # auto zoom levels (view half-width, m)
-SPAN_STEP = 0.04, 0.12  # auto zoom: largest per-frame change of log(span), out and in
+SPAN_STEP = 0.04, 0.15  # auto zoom: largest per-frame change of log(span), out and in
+LOOKAHEAD = 20.0  # s of descent the auto close-up anticipates
 GLIDE = 0.15  # per-frame share of the way F glides back to the rocket
 
 SPACE = (5, 7, 16)
@@ -222,7 +223,15 @@ class Renderer:
             blend_t = 1.0
             d = math.hypot(fs.x - mx, fs.y - my)
             span_map = 1.15 * max(d, self._system_span())
-        span_rocket = max(LADDER_BASE, 90.0 + 1.2 * alt_local)  # pad and touchdown: ~240 m wide
+        # frame where the rocket will be in ~20 s when it is coming down, so
+        # the close-up is in place before touchdown rather than after it
+        vx, vy = fs.vx, fs.vy
+        if body is not None and body.kind != "star":
+            bvx, bvy = body.velocity(fs.time)
+            vx, vy = vx - bvx, vy - bvy
+        vr = (upx * vx + upy * vy) / (math.hypot(upx, upy) or 1.0)
+        alt_view = max(0.0, alt_local + LOOKAHEAD * min(vr, 0.0))
+        span_rocket = max(LADDER_BASE, 90.0 + 1.2 * alt_view)  # pad and touchdown: ~240 m wide
         want_f = 1.0 if body is not None else 0.0
         if self._span is None:
             self._fblend = want_f  # first frame ever: start converged
@@ -237,14 +246,18 @@ class Renderer:
         fx, fy = self._fblend * mx, self._fblend * my
 
         d_focus = math.hypot(fs.x - fx, fs.y - fy)
-        self.blend = blend_t if self._span is None else self.blend + (blend_t - self.blend) * 0.08
+        rate = 0.08 if blend_t > self.blend else 0.2  # in to the close-up faster than out
+        self.blend = blend_t if self._span is None else self.blend + (blend_t - self.blend) * rate
         # never let the blend geometry push the rocket off-screen
-        want = max(_lerp(span_rocket, span_map, self.blend), 1.9 * self.blend * d_focus)
+        # geometric mix: a blend that has nearly decayed must not leave km of slack
+        want = max(
+            span_rocket ** (1 - self.blend) * span_map**self.blend, 1.9 * self.blend * d_focus
+        )
         level = self._ladder(want)
         if self._span is None:
             self._span = level
         else:
-            step = max(-SPAN_STEP[1], min(SPAN_STEP[0], 0.06 * math.log(level / self._span)))
+            step = max(-SPAN_STEP[1], min(SPAN_STEP[0], 0.12 * math.log(level / self._span)))
             self._span *= math.exp(step)
 
         m = self.blend
@@ -909,9 +922,9 @@ class Renderer:
             sub = self.font.render(sub_text, True, TEXT_DIM)
             bw = max(banner.get_width(), sub.get_width()) + 48
             panel = self._panel(bw, 74, alpha=190)
-            self.surf.blit(panel, (W / 2 - bw / 2, H / 2 - 60))
-            self.surf.blit(banner, (W / 2 - banner.get_width() / 2, H / 2 - 48))
-            self.surf.blit(sub, (W / 2 - sub.get_width() / 2, H / 2 - 14))
+            self.surf.blit(panel, (W / 2 - bw / 2, 12))
+            self.surf.blit(banner, (W / 2 - banner.get_width() / 2, 24))
+            self.surf.blit(sub, (W / 2 - sub.get_width() / 2, 58))
 
     # --- frame ------------------------------------------------------------------
 
