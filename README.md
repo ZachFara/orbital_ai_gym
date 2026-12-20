@@ -170,7 +170,10 @@ floor, with ~3.4 km/s to spare. It lands ~287 km from the site: putting
 the landing *on* the site is deliberately left to learning (below).
 
 Fly it yourself (arrows steer, space toggles throttle, `s` stages, 1/2/3 time
-warp, `+`/`-`/`0` or the mouse wheel zoom):
+warp). The camera is Auto by default (close-ups at the pad and at every
+touchdown); the mouse wheel (zooms about the cursor), a drag (pans) or `+`/`-`
+switch to Manual, and `F` or the on-screen button glides back to the rocket.
+This works in every `--render` window:
 
 ```bash
 python scripts/fly_manual.py [--mission orbit|return|moon]
