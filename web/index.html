@@ -2,20 +2,14 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
-    <title>orbital-gym web</title>
-    <style>
-      html, body { margin: 0; height: 100%; background: #050710; overflow: hidden; overscroll-behavior: none; }
-      canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; touch-action: none; }
-      #bar { position: fixed; left: 10px; bottom: 10px; display: flex; gap: 6px; align-items: center; font: 13px ui-sans-serif, -apple-system, sans-serif; }
-      #bar select, #bar button { background: rgba(10, 13, 24, 0.75); color: #d6dceb; border: 1px solid #4a5170; border-radius: 6px; padding: 6px 10px; font: inherit; min-height: 30px; }
-      #bar button.on { border-color: #78aaff; color: #fff; }
-      @media (max-width: 640px) { #bar { right: 10px; flex-wrap: wrap; } }
-    </style>
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="description" content="Fly a rocket to orbit, the Moon or Mars, or watch an AI land it. Runs in your browser." />
+    <meta name="theme-color" content="#050710" />
+    <title>Orbital Gym</title>
   </head>
   <body>
-    <canvas id="view"></canvas>
-    <div id="bar"></div>
-    <script type="module" src="/src/demo/main.ts"></script>
+    <canvas id="view" aria-label="Flight view"></canvas>
+    <div id="app"></div>
+    <script type="module" src="/src/app/main.ts"></script>
   </body>
 </html>
