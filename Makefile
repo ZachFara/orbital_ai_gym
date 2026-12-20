@@ -22,7 +22,7 @@ check:
 # Everything `check` skips: the slow parity cases (Mars, practice envs, reference PPO).
 # CI runs this after `check`.
 parity:
-	SDL_VIDEODRIVER=dummy $(PYTEST) -q -m slow tests/test_parity.py
+	SDL_VIDEODRIVER=dummy $(PYTEST) -q -m slow tests/test_parity.py tests/test_replays.py
 
 # Apply the formatter and ruff's safe fixes.
 fmt:
