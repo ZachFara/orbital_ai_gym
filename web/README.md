@@ -75,3 +75,24 @@ The pygbag spike (MIT-908) is removed; decision 0013 keeps the record.
   The goldens only reach orbit in `TwoStageToOrbit`/`OrbitAndReturn`; the moon and Mars physics beyond the
   parking orbit (SOI switch, tidal terms, the descent) is covered through the practice ids, whose starts are
   already there.
+
+- **Tolerance.** `rtol 1e-9, atol 1e-12`, the same as `tests/parity.py`; nothing was loosened.
+  Measured on Node 26 / macOS arm64 against goldens from numpy 2.5.5, 4 trajectories, 928 steps:
+  max abs error 3.3e-13 (a reward), max rel error 6.8e-11 (for |value| > 1e-6). The drift comes
+  from `Math.hypot`/`sin`/`cos`/`exp` differing from libm in the last bits. Override with
+  `PARITY_RTOL` / `PARITY_ATOL` to probe.
+
+## Viewer (MIT-933)
+
+`npm run dev` serves a dev page: mission picker (TwoStageToOrbit, OrbitAndReturn), keyboard flight, a scripted
+demo pilot (`src/demo/autopilot.ts`, lands OrbitAndReturn on the pad) and 5x/20x/80x time warp. The canvas
+renderer lives in `src/render/` and reads a `RenderSource` (public FlightState + what the mission publishes),
+never the simulation itself; `sourceFromEnv` adapts an `OrbitalEnv`.
+
+- Keys: arrows steer (up/down also trim throttle), space throttle on/off, `S` stage, `1/2/3` warp, `R` restart,
+  `D` demo, `F` (or the ◎ button) back to the rocket, `+`/`-` zoom, `T` target arrow + touchdown marker.
+- Camera: Auto by default (calm discrete zoom levels, landing close-up). Wheel, drag or pinch switches to
+  Manual (zoom about the cursor, ~200 m to system scale, "MANUAL" tag); F glides back and turns Auto on.
+- Waiting on MIT-932: moon/Mars/star drawing and SOI framing are written against `CelestialBody` and the optional
+  `RenderSource` fields (`bodies`, `planetSoi`, `systemOrbitRadii`, `siteAngle`, `target`, `impact`, `legs`);
+  until then the predicted touchdown is computed for the launch planet only.
