@@ -35,18 +35,18 @@ the physics or the mission's own reward, which is still reported in info):
 from __future__ import annotations
 
 import copy
+import json
 import math
 import os
-import pickle
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
+from importlib import resources
 from typing import Any, ClassVar
 
 import gymnasium as gym
 import numpy as np
 from gymnasium import spaces
 
-from ..autopilots import MarsAutopilot, MoonAutopilot
 from ..guidance import Guidance
 from ..missions.to_mars import ToMarsEnv
 from ..missions.to_moon import ToMoonEnv
@@ -55,12 +55,11 @@ from ..touchdown import TouchdownRules
 
 SNAP_SKIP = ("_renderer",)
 POST_CAPTURE = ("moon_orbit", "deorbit", "pdescend")
-CACHE_DIR = os.path.join(
-    os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "cache"
-)
-BANK_PATH = os.path.join(CACHE_DIR, "moon_bank.pkl")
-MARS_BANK_PATH = os.path.join(CACHE_DIR, "mars_bank.pkl")
-MOON_V1_BANK_PATH = os.path.join(CACHE_DIR, "moon_v1_bank.pkl")
+# the shipped start-state files (orbital_gym/data), see save_bank / load_bank
+SCHEMA_VERSION = "1"
+BANK_PATH = "moon_v0_starts.npz"
+MARS_BANK_PATH = "mars_v0_starts.npz"
+MOON_V1_BANK_PATH = "moon_v1_starts.npz"
 
 
 def snapshot(env: Any) -> dict:
@@ -110,76 +109,72 @@ class StateBank:
         return self._by_ttl, self._ttls
 
 
-def build_bank(
-    task: LandingTask | None = None, n_sites: int = 24, coast_stride: int = 3, verbose: bool = True
-) -> StateBank:
-    """Fly the task's orbit-first expert to n_sites sites; keep every
-    from-orbit state."""
-    task = task or MOON_TASK
-    bank = StateBank()
-    sites = np.linspace(-math.pi, math.pi, n_sites, endpoint=False)
-    for k, site in enumerate(sites):
-        env = task.make_env(max_episode_steps=task.max_steps, hover_control=True)
-        body = env.target_body
-        _, info = env.reset(options={"site_angle": float(site)})
-        pilot = task.make_pilot(env)
-        snaps, actions, handoff = [], [], None
-        while True:
-            s = snapshot(env)
-            a = np.asarray(pilot(info), dtype=np.float32)
-            if pilot.mode in POST_CAPTURE:
-                if handoff is None:
-                    handoff = env._steps
-                    if bank.orbit_entry is None:
-                        bank.orbit_entry = s
-                        bank.handoff = handoff
-                        bank.prefix_actions = list(actions)
-                        bank.prefix_return = float(env._episode_return)
-                snaps.append((s, pilot.mode, a))
-            actions.append(a)
-            _, _, term, trunc, info = env.step(a)
-            if term or trunc:
-                break
-        # the expert is soft for every site but misses a few by more than the
-        # 8 km site radius; those flights still supply reachable states
-        assert info["termination"] in task.soft, (site, info["termination"])
-        assert handoff == bank.handoff, "orbit entry must be site-independent"
-        n = len(snaps)
-        # where this flight really came down (body frame): the expert lands
-        # 6-8 km from the commanded site, which is the whole site radius, so
-        # low-level starts aim at the touchdown itself and the site noise
-        # grows with the level
-        mx, my = body.position(env._time)
-        touch = _wrap_pi(math.atan2(env._ry - my, env._rx - mx) - body.angle(env._time))
-        first_deorbit = next(i for i, (_, m, _) in enumerate(snaps) if m != "moon_orbit")
-        bank.descent_len = max(bank.descent_len, n - first_deorbit)
-        for i, (s, mode, a) in enumerate(snaps):
-            ttl = n - i
-            if mode == "moon_orbit" and (i % coast_stride) and i != 0:
-                continue  # coasting states are near-duplicates; thin them
-            bank.entries.append(BankEntry(s, ttl, float(site), mode, touch, a))
-            bank.max_ttl = max(bank.max_ttl, ttl)
-        if verbose:
-            print(
-                f"  bank site {k + 1}/{n_sites} ({math.degrees(site):+6.1f} deg): "
-                f"{n} from-orbit steps, descent {n - first_deorbit}, "
-                f"touchdown {body.relative_speed(env._rx, env._ry, env._vx, env._vy, env._time):.1f} m/s, "
-                f"{env.site_distance() / 1000:.1f} km off"
+def save_bank(bank: StateBank, path: str, meta: dict[str, str]) -> None:
+    """Write `bank` as one npz (no pickle): a column per state field, plus the
+    entries' metadata, the prefix and `meta` (schema_version, env_id,
+    generator_commit, ...)."""
+    snaps = [e.snap for e in bank.entries]
+    keys = [k for k in snaps[0] if k != "_trail"]  # the trail restarts at the vehicle
+    cols: dict[str, np.ndarray] = {}
+    none_keys = []
+    for k in keys:
+        vals = [s[k] for s in snaps]
+        if all(v is None for v in vals):
+            none_keys.append(k)
+            continue
+        kind = {bool: np.bool_, int: np.int64, float: np.float64}[type(vals[0])]
+        cols["s" + k] = np.array(vals, dtype=kind)
+    entry_row = next(i for i, s in enumerate(snaps) if s == bank.orbit_entry)
+    np.savez_compressed(
+        path,
+        snap_keys=np.array([k for k in keys if k not in none_keys]),
+        none_keys=np.array(none_keys, dtype=str),
+        orbit_entry=entry_row,
+        ttl=np.array([e.ttl for e in bank.entries], dtype=np.int64),
+        site=np.array([e.site for e in bank.entries]),
+        mode=np.array([e.mode for e in bank.entries]),
+        touch=np.array([e.touch for e in bank.entries]),
+        act=np.array([e.act for e in bank.entries], dtype=np.float32),
+        prefix_actions=np.array(bank.prefix_actions, dtype=np.float32),
+        prefix_return=bank.prefix_return,
+        handoff=bank.handoff,
+        descent_len=bank.descent_len,
+        max_ttl=bank.max_ttl,
+        meta=np.array(json.dumps(meta)),
+        **cols,
+    )
+
+
+def load_bank(name: str = BANK_PATH, task: LandingTask | None = None) -> StateBank:
+    """The shipped start states `name` (a file in orbital_gym/data), or the
+    npz at that path. `task` is accepted for the old signature and unused."""
+    path = name if os.path.exists(name) else str(resources.files("orbital_gym") / "data" / name)
+    with np.load(path, allow_pickle=False) as z:
+        meta = json.loads(str(z["meta"]))
+        assert meta["schema_version"] == SCHEMA_VERSION, meta
+        keys = [str(k) for k in z["snap_keys"]]
+        cols = {k: z["s" + k].tolist() for k in keys}  # python floats/ints/bools
+        none_keys = [str(k) for k in z["none_keys"]]
+        ttl, site, mode, touch, act = (
+            z[k].tolist() for k in ("ttl", "site", "mode", "touch", "act")
+        )
+        entries = []
+        for i in range(len(ttl)):
+            snap = {k: cols[k][i] for k in keys}
+            snap.update(dict.fromkeys(none_keys))
+            snap["_trail"] = [(snap["_rx"], snap["_ry"])]
+            entries.append(
+                BankEntry(snap, ttl[i], site[i], mode[i], touch[i], np.array(act[i], np.float32))
             )
-        env.close()
-    return bank
-
-
-def load_bank(path: str = BANK_PATH, task: LandingTask | None = None, **kw) -> StateBank:
-    """The cached bank at `path`, built with the task's expert if missing."""
-    if os.path.exists(path):
-        with open(path, "rb") as f:
-            return pickle.load(f)
-    bank = build_bank(task, **kw)
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "wb") as f:
-        pickle.dump(bank, f)
-    return bank
+        return StateBank(
+            entries=entries,
+            prefix_actions=list(z["prefix_actions"]),
+            prefix_return=float(z["prefix_return"]),
+            handoff=int(z["handoff"]),
+            orbit_entry=entries[int(z["orbit_entry"])].snap,
+            descent_len=int(z["descent_len"]),
+            max_ttl=int(z["max_ttl"]),
+        )
 
 
 # --- reward -------------------------------------------------------------------
@@ -225,16 +220,15 @@ REFERENCE_GAMMA = 0.9995
 
 @dataclass(frozen=True)
 class LandingTask:
-    """One mission's landing leg: the env, its orbit-first expert, the bank
-    cache, the outcome names and the reward scales of the body."""
+    """One mission's landing leg: the env, the shipped start-state file, the
+    outcome names and the reward scales of the body."""
 
     name: str
     make_env: Callable[
         ..., Any
     ]  # mission env factory (max_episode_steps, hover_control, render_mode)
-    make_pilot: Callable[[Any], Any]  # the orbit-first expert for the bank
     max_steps: int  # horizon of the expert flights
-    bank_path: str
+    bank_path: str  # start-state file name in orbital_gym/data
     on_site: str  # the mission's on-site termination
     soft: tuple[str, ...]  # every soft-touchdown termination
     site_sigma_max: float  # rad; cap on the descent-start site offset (see LandingEnv)
@@ -253,7 +247,6 @@ class LandingTask:
 MOON_TASK = LandingTask(
     name="moon",
     make_env=ToMoonEnv,
-    make_pilot=lambda env: MoonAutopilot(env, orbit=True),
     max_steps=12_000,  # same horizon as the orbit-first expert flights
     bank_path=BANK_PATH,
     on_site="landed_moon_site",
@@ -281,7 +274,6 @@ MOON_V1_TASK = replace(
 MARS_TASK = LandingTask(
     name="mars",
     make_env=ToMarsEnv,
-    make_pilot=MarsAutopilot,
     max_steps=20_000,  # the deorbit wait can be a whole 230 km orbit after a step-13.4k capture
     bank_path=MARS_BANK_PATH,
     on_site="landed_mars_site",
@@ -664,9 +656,8 @@ class FromOrbit(LandingEnv):
     parking-orbit entry), `site_noise` (how far the site is re-randomised
     from the expert's), `extra_obs` (drop the guidance channels for a harder
     observation) and `nominal` (every episode starts at parking-orbit entry,
-    no noise: the evaluation distribution). The expert state bank is built
-    on first use (ten seconds for the moon, a minute for Mars) and cached
-    under `cache/`."""
+    no noise: the evaluation distribution). The expert state bank is loaded
+    from shipped data (`orbital_gym/data`, made by scripts/build_start_states.py)."""
 
     def __init__(
         self,
