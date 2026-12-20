@@ -36,7 +36,7 @@ FLIGHTS: dict[str, Flight] = {
         8387.510,
         3089.210,
     ),
-    "mars": (to_mars, MarsAutopilot, 15296, "landed_mars", 8563.426, 2125.663),
+    "mars": (to_mars, MarsAutopilot, 15502, "landed_mars_site", 8554.608, 2376.974),
 }
 
 

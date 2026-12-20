@@ -98,8 +98,8 @@ force model out of the planet's influence and prices the rest with a
 free-arrival-time Lambert solve, firing when burn plus correction is
 cheap), Lambert midcourse corrections aimed at a 150 km periapsis, capture
 into a parking orbit, a timed deorbit and the moon pilot's powered
-descent. It lands at ~1 m/s about 100 km from the site with ~3 km/s to
-spare, in ~15,300 steps.
+descent. It lands at ~1 m/s on the site (the MIT-988 deorbit-lead fix; 47 of 48
+sites from orbit) with ~3 km/s to spare, in ~15,500 steps.
 
 **OrbitAndReturn** is the boomerang mission, in two phases with an
 irreversible switch:
@@ -293,20 +293,20 @@ python scripts/benchmark.py --ppo MoonLandingFromOrbit-v0=models/ppo-zem-v15-pol
 | `ToMoon-v0` | random | 8 | 0% | -100 | 488 | 39 | crashed 8 |
 | `ToMoon-v0` | autopilot | 8 | 88% | 3032 | 8444 | 5615 | landed_moon_site 7, landed_moon 1 |
 | `ToMars-v0` | random | 8 | 0% | -101 | 681 | 66 | crashed 8 |
-| `ToMars-v0` | autopilot | 8 | 0% | 2121 | 8600 | 16100 | landed_mars 8 |
+| `ToMars-v0` | autopilot | 8 | 88% | 2341 | 8595 | 15796 | landed_mars_site 7, landed_mars 1 |
 | `ToMoon-v1` | random | 8 | 0% | -100 | 488 | 39 | crashed 8 |
 | `ToMoon-v1` | autopilot | 8 | 88% | 3032 | 8448 | 5620 | landed_moon_site 7, landed_moon 1 |
 | `MoonLandingFromOrbit-v0` | random | 16 | 0% | -7 | 9502 | 828 | crashed 13, window_limit 2, escaped 1 |
 | `MoonLandingFromOrbit-v0` | autopilot | 16 | 81% | 12 | 8431 | 727 | landed_moon_site 13, landed_moon 3 |
 | `MoonLandingFromOrbit-v0` | ppo | 16 | 100% | 14 | 7993 | 639 | landed_moon_site 16 |
 | `MarsLandingFromOrbit-v0` | random | 16 | 0% | -8 | 11612 | 4086 | window_limit 12, crashed 4 |
-| `MarsLandingFromOrbit-v0` | autopilot | 16 | 0% | 5 | 8609 | 2565 | landed_mars 16 |
+| `MarsLandingFromOrbit-v0` | autopilot | 16 | 100% | 509 | 8606 | 2761 | landed_mars_site 16 |
 | `MoonLandingFromOrbit-v1` | random | 16 | 0% | -7 | 9494 | 828 | crashed 13, window_limit 2, escaped 1 |
 | `MoonLandingFromOrbit-v1` | autopilot | 16 | 81% | 12 | 8435 | 733 | landed_moon_site 13, landed_moon 3 |
 
 Read the rows as the state of the ladder, not a leaderboard: the moon pilot
-lands on the site 7 of 8 times from the pad; the Mars pilot lands soft every
-time but ~100 km off a 20 km site, so `MarsLandingFromOrbit-v0` is open; the
+lands on the site 7 of 8 times from the pad; the Mars pilot lands on the 20 km
+site from orbit on 47 of 48 sites (it was ~100 km off before MIT-988); the
 learned moon policy beats its own expert from orbit (16 of 16). The v1
 rows are the same flights under the landing-legs rules: the pilot already
 holds; the policy has not been trained on them yet (C2).

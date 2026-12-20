@@ -389,3 +389,44 @@ Both checkpoints and the autopilot flown over the same 48 sites (`scripts/train_
 Checkpoints `models/mars-ppo-v1/{best,last,final}.zip` (+ `_vecnorm.pkl`; gitignored,
 held in the `mit-919` worktree). Trained on the pre-0012 code (recipe baked into the task env, not wrappers);
 `MarsLandingFromOrbit-v0` + `reference_recipe(env)` flies them unchanged.
+
+## 2026-12-20 03:07 - mars-ppo-v2-smoke  (`023e5d0e`, FINISHED)
+
+**Hypothesis:** smoke for mars-ppo-v2
+
+**Outcome:** level reached 0.20; final on-site 0%, soft 0%, crash 100%, median miss 190.2 km, 303,104 steps in 3 min
+
+**Diagnosis:** (fill in with `python scripts/explog.py diagnosis <run> ...`) level history: 81k:0.15, 286k:0.20
+
+**Key metrics:** final/level=0.2, final/on_site=0, final/soft=0, final/crash=1, final/timeout=0, final/miss_km_med=190, final/rel_med=87.6, final/dv_mean=3.73e+03, final/native=-95, final/full_mission=1.77e+03
+
+## 2026-12-20 - MIT-988: the Mars autopilot's 100 km offset (cause and fix)
+
+**Symptom:** `MarsAutopilot` landed soft but 94-106 km from every site (0% on-site, MIT-919).
+
+**Measurement** (`MarsLandingFromOrbit-v0` flown from orbit entry, 48 sites, `nominal=True`, seed 12345): the miss is purely along-track, the touchdown 95-106 km *behind* the site (cross-track ~0), for every site. From the deorbit burn to touchdown the vehicle sweeps 0.05 rad (of Mars's 340 km radius) around the planet, while the site, tidally locked to Mars and so carried round the star at the body's orbital rate (the compact system's year is 3.9 h), moves 0.145-0.161 rad the same way during the ~600 s fall. The deorbit trigger fired with the site `DEORBIT_LEAD = +0.20` rad ahead, a constant tuned for the moon (where the site's motion nearly cancels the sweep: 0.05 swept, 0.10 moved the other way, 6-7 km residual). On Mars the net is 0.20 + 0.15 - 0.05 = 0.29 rad = 99 km: exactly the observed miss. Not a frame mix-up, not drag (touchdown happens a measured 0.05 rad after the burn, drag is negligible), not burn timing.
+
+**Fix:** the Mars pilot's lead is now the net one, `DEORBIT_LEAD = -0.10` (fire with the site 0.10 rad *behind*), and the moon pilot's trigger is written as a window around its lead (`-DEORBIT_WINDOW < wrap(ahead - LEAD) <= 0`, window 0.20), which for the moon's +0.20 is the old `0 < ahead <= 0.20` (moon goldens, replays and fingerprints are unchanged).
+
+| `MarsLandingFromOrbit-v0` autopilot, 48 sites | before | after |
+|---|---:|---:|
+| on-site (<= 20 km) | 0% | 98% (47/48) |
+| soft | 100% | 100% |
+| median miss | 99.8 km | 3.4 km |
+| mean dv | 2414 m/s | 2410 m/s |
+| mean from-orbit return | 257 | 504 |
+
+The one miss is site -127.5 deg at 25.9 km (the start already sits inside the deorbit window, so the burn fires at the window edge). `ToMars-v0` full mission (default site): `landed_mars` -> `landed_mars_site`, 15296 -> 15502 steps, return 2126 -> 2377. README benchmark rows: ToMars-v0 autopilot 0% -> 88% (7/8), MarsLandingFromOrbit-v0 autopilot 0% -> 100% (16/16).
+
+**Regenerated** (everything else byte-identical): `tests/golden/MarsLandingFromOrbit-v0.json` and `ToMars-v0.json`, `tests/golden/replays/ToMars-v0.json.gz` (the TS replay test reads it, no expectation edits needed), the Mars start bank `packages/orbital-gym/src/orbital_gym/data/mars_v0_starts.npz` (it stores the expert's deorbit/descent states, actions and touchdown angles, so it depends on the pilot; `generator_commit` is `+dirty`) and `web/data/mars_v0.bin.gz`, plus `tests/test_pilot_fingerprints.py`'s Mars row.
+
+## mars-ppo-v2  (`a2a99165`, RUNNING)
+
+**Hypothesis:** v1 never left its anchor because the expert it was anchored to missed the site by 5 site radii. With the expert fixed (47/48 on-site), the same recipe plus a weaker anchor (BC coef 0.2 -> 0.05), a lower exploration floor (std 0.20 -> 0.05) and an easier curriculum gate (threshold 0.8 -> 0.5) should clear the stall at level 0.65 and put the policy on the site. Long-wait starts are already oversampled by the bank sampler (half of the starts are drawn from the newest 15% of the level's ttl band), so no flag was added. 48-site eval every 1M steps.
+
+- Started: 2026-12-20 03:11 local; PID 61623 (own session, survives the shell); expected finish ~07:15 (25M steps at ~100k steps/min under load; v1 did 16M in 141 min on 5 envs).
+- Log: `runs/mars-ppo-v2.log` in the `mit-988` worktree (`/Users/user1/Ark/Development/active/orbital_wt/mit-988`; the log prints at each eval). Checkpoints `models/mars-ppo-v2/` in that worktree.
+- MLflow run `a2a99165f34d4ec8ad784d800e4f2e46` in the main store (`ORBITAL_MLFLOW_DIR=/Users/user1/Ark/Development/active/orbital_ai_gym`). A 300k-step smoke run (`mars-ppo-v2-smoke`, `023e5d0e`) ran clean first.
+- Command (`runs/launch-v2.sh`): `python scripts/train_moon_rl.py --task mars --name mars-ppo-v2 --steps 25000000 --envs 8 --bc-coef 0.05 --std-floor 0.05 --threshold 0.5 --eval-every 1000000 --eval-episodes 48`
+
+Outcome: pending (replace this entry with `python scripts/explog.py` output when it finishes).

@@ -127,8 +127,9 @@ def test_escape_guard_is_heliocentric() -> None:
 def test_mars_autopilot_lands_softly_on_the_target() -> None:
     """The scripted pilot flies the whole profile: ascent, hold, simulate-
     ahead departure through the star's tide, Lambert midcourse corrections,
-    capture into a parking orbit, deorbit and powered descent. It lands soft,
-    well off the site -- putting it on the site is the learning problem."""
+    capture into a parking orbit, deorbit and powered descent, and lands soft
+    on the site (MIT-988: the deorbit lead used to ignore the site's motion
+    during the fall and touched down ~100 km short)."""
     from orbital_gym_baselines.autopilots import MarsAutopilot
 
     env = to_mars()
@@ -139,6 +140,21 @@ def test_mars_autopilot_lands_softly_on_the_target() -> None:
         if terminated or truncated:
             break
     assert info["transfer"] is True
-    assert info["termination"] in ("landed_mars", "landed_mars_site")
+    assert info["termination"] == "landed_mars_site"
     assert info["mars_rel_speed"] <= env.mission.landing_speed
     assert info["dv_remaining"] > 0.0
+
+
+@pytest.mark.parametrize("site", [-2.2, -0.5, 1.0, 2.8])
+def test_mars_autopilot_from_orbit_lands_on_any_site(site: float) -> None:
+    from orbital_gym.practice import LANDING_ENVS
+    from orbital_gym_baselines.benchmark import autopilot_policy
+
+    env = LANDING_ENVS["mars"](None, nominal=True, window=None, state_noise=0.0, seed=12345)
+    obs, info = env.reset(options={"site_angle": site})
+    pol = autopilot_policy(env, "MarsLandingFromOrbit-v0")
+    done = False
+    while not done:
+        obs, _, term, trunc, info = env.step(pol(obs, info))
+        done = term or trunc
+    assert info["termination"] == "landed_mars_site", info["miss_km"]
