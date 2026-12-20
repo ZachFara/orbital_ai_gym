@@ -5,11 +5,11 @@
  "author": "orbital-gym",
  "licence": "mit",
  "source": "",
- "evaluated_at": "2026-12-20T09:38:50Z",
+ "evaluated_at": "2026-12-20T09:46:18Z",
  "versions": {
   "orbital_gym": "1.0.0.dev0",
   "orbital_gym_baselines": "1.0.0.dev0",
-  "git_sha": "f953cbe09eaec42ed2ba94c93b569b1e837e1cc3",
+  "git_sha": "3850b9bce01104e49c1b519be3453a4ca2489f23",
   "protocol_version": 1,
   "protocol_sha256": "34aace71779deae4",
   "python": "3.12.12"
@@ -24,7 +24,7 @@
    "ret": -100.36959910622222,
    "dv_used": 483.7198592115795,
    "steps": 39.25,
-   "cpu_seconds": 0.021323750000000016,
+   "cpu_seconds": 0.021894333000000016,
    "terminations": {
     "crashed": 8
    },
@@ -38,7 +38,7 @@
    "ret": -100.36959910622222,
    "dv_used": 483.7198592115795,
    "steps": 39.25,
-   "cpu_seconds": 0.019704,
+   "cpu_seconds": 0.02568999999999999,
    "terminations": {
     "crashed": 8
    },
@@ -52,7 +52,7 @@
    "ret": -100.37097411983953,
    "dv_used": 487.6036893711775,
    "steps": 39.375,
-   "cpu_seconds": 0.030700292000000018,
+   "cpu_seconds": 0.03489708300000002,
    "terminations": {
     "crashed": 8
    },
@@ -66,7 +66,7 @@
    "ret": -100.62714400661113,
    "dv_used": 680.9542035380929,
    "steps": 66.5,
-   "cpu_seconds": 0.06943766700000001,
+   "cpu_seconds": 0.072660167,
    "terminations": {
     "crashed": 8
    },
@@ -80,7 +80,7 @@
    "ret": -100.36801655488054,
    "dv_used": 487.6036893711775,
    "steps": 39.375,
-   "cpu_seconds": 0.03798700000000005,
+   "cpu_seconds": 0.03538366700000001,
    "terminations": {
     "crashed": 8
    },
@@ -94,7 +94,7 @@
    "ret": -142.78223803021515,
    "dv_used": 9552.470364543507,
    "steps": 710.6875,
-   "cpu_seconds": 1.7129345,
+   "cpu_seconds": 1.821607083,
    "terminations": {
     "escaped": 3,
     "crashed": 9,
@@ -110,7 +110,7 @@
    "ret": -158.21377764100285,
    "dv_used": 11166.533792383787,
    "steps": 2490.0625,
-   "cpu_seconds": 8.103224042,
+   "cpu_seconds": 8.247996709,
    "terminations": {
     "crashed": 9,
     "window_limit": 6,
@@ -126,7 +126,7 @@
    "ret": -142.77909344441082,
    "dv_used": 9546.181342078038,
    "steps": 710.6875,
-   "cpu_seconds": 1.8761170000000007,
+   "cpu_seconds": 1.936574084,
    "terminations": {
     "escaped": 3,
     "crashed": 9,
