@@ -8,7 +8,7 @@ Controls:
     space        toggle full throttle / cutoff
     s            fire next stage (manual staging is the default here)
     1 / 2 / 3    time warp x1 / x5 / x20
-    + / - / 0    zoom in / out / reset (also the mouse wheel and the on-screen buttons)
+    + / -        zoom (also the wheel and buttons), drag pans; F glides back to the rocket
     r            reset    esc quits
 
 Each sim step is 1 s, rendered at 30 fps, so x1 warp is ~30x real time.

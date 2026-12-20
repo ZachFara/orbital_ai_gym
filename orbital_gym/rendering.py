@@ -1,10 +1,13 @@
 """Pygame renderer for TwoStageToOrbitEnv.
 
 Design notes:
-- The camera eases between two framings: a rocket-following view (rocket a
-  little below center, zoom keyed to altitude) and a whole-planet "map view"
-  once the apoapsis leaves the atmosphere. Zoom and blend are smoothed every
-  frame so nothing ever jumps.
+- The camera is Auto by default: it eases between a rocket-following view
+  (rocket a little below center; a few km wide low over any body) and a
+  whole-planet "map view" once the apoapsis leaves the atmosphere. The zoom
+  snaps to discrete levels with hysteresis and eases to each, so nothing
+  lurches. In human mode any wheel, drag or +/- takes manual control (drag
+  pans, wheel zooms about the cursor) and F glides back to the rocket;
+  rgb_array always stays Auto.
 - The atmosphere is drawn as concentric shells fading from sky blue to space
   black, so ascent reads as climbing through layers, and the planet gets a
   blue halo in map view. Stars live behind everything.
@@ -32,9 +35,12 @@ import numpy as np
 from .vehicle_art import build_vehicle, draw_stage, plume
 
 W, H = 960, 720
-ZOOM_STEP = 1.25  # per key press, wheel notch or button click
-ZOOM_MIN, ZOOM_MAX = 0.1, 50.0
 MIN_ROCKET_PX = 22.0  # the stack is never drawn shorter than this; the ship marker rings it
+ZOOM_STEP = 1.25  # per key press, wheel notch or button click (manual camera)
+SPAN_MIN = 100.0  # manual view half-width floor, m (a 200 m wide view)
+LADDER_BASE, LADDER_RATIO = 120.0, 2.0  # auto zoom levels (view half-width, m)
+SPAN_STEP = 0.04, 0.12  # auto zoom: largest per-frame change of log(span), out and in
+GLIDE = 0.15  # per-frame share of the way F glides back to the rocket
 
 SPACE = (5, 7, 16)
 SKY = (96, 154, 209)
@@ -141,7 +147,12 @@ class Renderer:
         self._span = None  # smoothed view half-width, m
         self.blend = 0.0  # smoothed rocket-view -> map-view factor
         self._fblend = 0.0  # smoothed planet-focus -> moon-focus factor
-        self.zoom = 1.0  # the user's multiplier on the automatic framing
+        self._level: int | None = None  # current auto zoom level (ladder index)
+        self.auto = True  # automatic camera; any manual zoom or pan turns it off
+        self._gliding = False  # F pressed: easing back to the auto framing
+        self._drag = False
+        self._auto_cam = self._view = (0.0, 0.0, LADDER_BASE)  # cx, cy, half-width m
+        self.marker: tuple[float, float] | None = None  # off-screen rocket arrow, if drawn
         self._taken: list = []  # screen rects of this frame's labels and HUD panels
 
     # --- camera ---------------------------------------------------------------
@@ -169,7 +180,10 @@ class Renderer:
         radii = list(getattr(self.env, "system_orbit_radii", []))
         return 1.05 * max(radii) if radii else 0.0
 
-    def _camera(self):
+    def _auto_camera(self):
+        """The automatic framing: (centre x, centre y, half-width m). The span
+        snaps to a ladder of levels (hysteresis) and eases to each new level,
+        so the view zooms in calm steps instead of tracking altitude."""
         env = self.env
         fs = self.state
         p = env.planet
@@ -186,25 +200,29 @@ class Renderer:
             min(1.0, (peri + 0.15 * c) / (0.6 * c)),
             min(1.0, (alt - 0.9 * c) / (1.8 * c)),
         )
-        span_rocket = max(1500.0, 900.0 + 1.9 * alt)
+        alt_local = alt  # height over the body the rocket is nearest to
         span_map = 1.15 * (p.radius + max(apo_eff, c))
+        upx, upy = fs.x, fs.y  # "up" for the rocket view's framing bias
 
-        # KSP-style: inside the moon's SOI the map view re-centers on the
-        # moon and the span shrinks to moon scale. The focus factor is
-        # smoothed so crossing the boundary glides instead of jumping;
-        # at 1 the focus tracks the (moving) moon exactly, lag-free.
+        # KSP-style: inside a moon's or planet's SOI the map view re-centers on
+        # it. Low over its surface the view is the rocket close-up instead
+        # (a few km wide), whatever the body. The focus factor is smoothed so
+        # crossing the boundary glides instead of jumping.
         soi, sx, sy, _, soi_body_r, body = self._soi()
         mx, my = sx, sy
         if body is not None and body.kind != "star":
-            blend_t = 1.0
             d = math.hypot(fs.x - mx, fs.y - my)
-            span_map = 1.15 * (soi_body_r + max(d - soi_body_r, 0.35 * soi_body_r))
+            alt_local = max(0.0, d - soi_body_r)
+            blend_t = max(0.0, min(1.0, (alt_local - 0.03 * soi_body_r) / (0.12 * soi_body_r)))
+            span_map = 1.15 * (soi_body_r + max(alt_local, 0.35 * soi_body_r))
+            upx, upy = fs.x - mx, fs.y - my
         elif body is not None:
             # system view: the star at the centre, wide enough for the
             # widest orbit and for wherever the rocket has got to
             blend_t = 1.0
             d = math.hypot(fs.x - mx, fs.y - my)
             span_map = 1.15 * max(d, self._system_span())
+        span_rocket = max(LADDER_BASE, 90.0 + 1.2 * alt_local)  # pad and touchdown: ~240 m wide
         want_f = 1.0 if body is not None else 0.0
         if self._span is None:
             self._fblend = want_f  # first frame ever: start converged
@@ -218,91 +236,179 @@ class Renderer:
                 self.focus_name = soi
         fx, fy = self._fblend * mx, self._fblend * my
 
-        rn = math.hypot(fs.x, fs.y)
         d_focus = math.hypot(fs.x - fx, fs.y - fy)
+        self.blend = blend_t if self._span is None else self.blend + (blend_t - self.blend) * 0.08
+        # never let the blend geometry push the rocket off-screen
+        want = max(_lerp(span_rocket, span_map, self.blend), 1.9 * self.blend * d_focus)
+        level = self._ladder(want)
         if self._span is None:
-            self._span = _lerp(span_rocket, span_map, blend_t)
-            self.blend = blend_t
+            self._span = level
         else:
-            self.blend += (blend_t - self.blend) * 0.08
-            span_t = _lerp(span_rocket, span_map, self.blend)
-            # never let the blend geometry push the rocket off-screen
-            span_t = max(span_t, 1.9 * self.blend * d_focus)
-            self._span += (span_t - self._span) * 0.12
+            step = max(-SPAN_STEP[1], min(SPAN_STEP[0], 0.06 * math.log(level / self._span)))
+            self._span *= math.exp(step)
 
         m = self.blend
-        ux, uy = fs.x / rn, fs.y / rn
+        un = math.hypot(upx, upy) or 1.0
         bias = 0.18 * self._span * (1.0 - m)
-        cx = _lerp(fs.x + ux * bias, fx, m)
-        cy = _lerp(fs.y + uy * bias, fy, m)
-        return cx, cy, (W / 2) / self.view_span
+        cx = _lerp(fs.x + upx / un * bias, fx, m)
+        cy = _lerp(fs.y + upy / un * bias, fy, m)
+        return cx, cy, self._span
+
+    def _ladder(self, want: float) -> float:
+        """The zoom level (half-width m) covering `want`: it widens as soon as
+        `want` outgrows the current level, and narrows only once `want` has
+        fallen well inside the next level down."""
+        k = max(0, math.ceil(math.log(want / LADDER_BASE, LADDER_RATIO) - 1e-9))
+        cur = self._level
+        if cur is None or k > cur or want < LADDER_BASE * LADDER_RATIO ** (cur - 1) * 0.9:
+            self._level = cur = k
+        return LADDER_BASE * LADDER_RATIO**cur
+
+    def _camera(self):
+        """(centre x, centre y, pixels per metre). Auto follows `_auto_camera`
+        (which keeps updating under manual control, so F has somewhere to
+        glide to). Manual -- human mode only -- shows the user's own centre and
+        span; `F` eases it back to the automatic framing."""
+        acx, acy, aspan = self._auto_camera()
+        self._auto_cam = (acx, acy, aspan)
+        if self.mode != "human" or self.auto:
+            self._view = (acx, acy, aspan)
+        elif self._gliding:
+            cx, cy, span = self._view
+            cx, cy = _lerp(cx, acx, GLIDE), _lerp(cy, acy, GLIDE)
+            span = span * math.exp(GLIDE * math.log(aspan / span))
+            self._view = (cx, cy, span)
+            if math.hypot(cx - acx, cy - acy) < 0.02 * aspan and abs(math.log(span / aspan)) < 0.02:
+                self.auto, self._gliding = True, False
+        return self._view[0], self._view[1], (W / 2) / self._view[2]
 
     @property
     def view_span(self) -> float:
-        """Half-width of the view (m): the smoothed automatic framing over the
-        user's zoom, so the zoom persists across the rocket and map views."""
-        return (self._span if self._span is not None else 1500.0) / self.zoom
+        """Half-width of the view (m)."""
+        return self._view[2]
 
-    # --- zoom -------------------------------------------------------------------
+    # --- manual control ---------------------------------------------------------
 
-    def set_zoom(self, zoom: float) -> None:
-        self.zoom = max(ZOOM_MIN, min(ZOOM_MAX, float(zoom)))
+    def _span_max(self) -> float:
+        """The widest manual view: the whole star system, or the planet and
+        its moon with room around them."""
+        t = self.state.time
+        reach = [1.3 * (math.hypot(*b.position(t)) + b.radius) for b in self._bodies()]
+        return max([self._system_span(), 8.0 * self.env.planet.radius, *reach])
 
-    def zoom_by(self, factor: float) -> None:
-        self.set_zoom(self.zoom * factor)
+    def _go_manual(self) -> None:
+        if self.auto:
+            self.auto = False
+            self._view = self._auto_cam
+        self._gliding = False
 
-    def _zoom_buttons(self):
-        """The on-screen buttons: (label, rect, factor); factor None resets."""
+    def _zoom_at(self, factor: float, pos) -> None:
+        """Zoom in by `factor` keeping the world point under `pos` fixed."""
+        self._go_manual()
+        cx, cy, span = self._view
+        ppm = (W / 2) / span
+        wx, wy = cx + (pos[0] - W / 2) / ppm, cy - (pos[1] - H / 2) / ppm
+        span = max(SPAN_MIN, min(self._span_max(), span / factor))
+        ppm = (W / 2) / span
+        self._view = (wx - (pos[0] - W / 2) / ppm, wy + (pos[1] - H / 2) / ppm, span)
+
+    def focus_rocket(self) -> None:
+        """Glide back to the rocket and turn Auto back on."""
+        if not self.auto:
+            self._gliding = True
+
+    def _buttons(self):
+        """The on-screen buttons: (label, rect, action); action is a zoom
+        factor, or None for "focus rocket"."""
         pg = self.pg
         x, y, s = W - 44, H - 118, 30
         return [
             ("+", pg.Rect(x, y, s, s), ZOOM_STEP),
             ("-", pg.Rect(x, y + s + 6, s, s), 1.0 / ZOOM_STEP),
-            ("1", pg.Rect(x, y + 2 * (s + 6), s, s), None),
+            ("F  focus rocket", pg.Rect(W - 150, y + 2 * (s + 6), 136, s), None),
         ]
 
     def handle_event(self, event) -> bool:
-        """Zoom from a pygame event: + / = / keypad + zoom in, - / keypad -
-        zoom out, 0 resets; the mouse wheel; a click on the on-screen
-        buttons. Returns whether the event was consumed. In human mode the
-        mouse events are read by `draw()` itself; scripts that drain the
-        event queue (fly_manual) forward every event here."""
+        """Camera input from a pygame event: + / = / keypad + and - / keypad -
+        zoom (about the screen centre), the mouse wheel zooms about the cursor,
+        a left-drag pans, F or the "focus rocket" button glides back to the
+        rocket. Any zoom or pan switches Auto off. Returns whether the event
+        was consumed. In human mode `draw()` reads the mouse events and the
+        zoom/focus keys itself, so every entry point gets them; scripts that
+        drain the queue (fly_manual) may forward every event here too."""
         pg = self.pg
         if event.type == pg.KEYDOWN:
             if event.key in (pg.K_PLUS, pg.K_EQUALS, pg.K_KP_PLUS):
-                self.zoom_by(ZOOM_STEP)
+                self._zoom_at(ZOOM_STEP, (W / 2, H / 2))
             elif event.key in (pg.K_MINUS, pg.K_KP_MINUS):
-                self.zoom_by(1.0 / ZOOM_STEP)
-            elif event.key in (pg.K_0, pg.K_KP0):
-                self.set_zoom(1.0)
+                self._zoom_at(1.0 / ZOOM_STEP, (W / 2, H / 2))
+            elif event.key == pg.K_f:
+                self.focus_rocket()
             else:
                 return False
             return True
         if event.type == pg.MOUSEWHEEL:
-            self.zoom_by(ZOOM_STEP if event.y > 0 else 1.0 / ZOOM_STEP)
+            pos = getattr(event, "pos", None) or pg.mouse.get_pos()
+            self._zoom_at(ZOOM_STEP if event.y > 0 else 1.0 / ZOOM_STEP, pos)
             return True
         if event.type == pg.MOUSEBUTTONDOWN and event.button == 1:
-            for _label, rect, factor in self._zoom_buttons():
+            for _label, rect, action in self._buttons():
                 if rect.collidepoint(event.pos):
-                    if factor is None:
-                        self.set_zoom(1.0)
+                    if action is None:
+                        self.focus_rocket()
                     else:
-                        self.zoom_by(factor)
+                        self._zoom_at(action, (W / 2, H / 2))
                     return True
+            self._drag = True
+            return True
+        if event.type == pg.MOUSEBUTTONUP and event.button == 1:
+            self._drag = False
+            return True
+        if event.type == pg.MOUSEMOTION and self._drag and (event.rel[0] or event.rel[1]):
+            self._go_manual()
+            cx, cy, span = self._view
+            ppm = (W / 2) / span
+            self._view = (cx - event.rel[0] / ppm, cy + event.rel[1] / ppm, span)
+            return True
         return False
 
-    def _draw_zoom_controls(self):
+    def _draw_controls(self):
         pg = self.pg
-        for label, rect, _factor in self._zoom_buttons():
+        for label, rect, action in self._buttons():
+            dim = action is None and self.auto
             pg.draw.rect(self.surf, BAR_BG, rect, border_radius=5)
-            pg.draw.rect(self.surf, TEXT_DIM, rect, width=1, border_radius=5)
-            t = self.font_big.render(label, True, TEXT)
+            pg.draw.rect(self.surf, BAR_BG if dim else TEXT_DIM, rect, width=1, border_radius=5)
+            font = self.font_big if action is not None else self.font_small
+            t = font.render(label, True, TEXT_DIM if dim else TEXT)
             self.surf.blit(
                 t, (rect.centerx - t.get_width() / 2, rect.centery - t.get_height() / 2 + 1)
             )
-        if abs(self.zoom - 1.0) > 1e-9:
-            t = self.font_small.render(f"zoom x{self.zoom:.2g}", True, TEXT_DIM)
-            self.surf.blit(t, (W - 14 - t.get_width(), H - 122 - t.get_height()))
+        if not self.auto:
+            t = self.font_big.render("MANUAL", True, THROTTLE)
+            self.surf.blit(t, (14, H - 14 - t.get_height()))
+
+    def _draw_marker(self, cam):
+        """An arrow at the screen edge pointing at the rocket when it is out of view."""
+        self.marker = None
+        fs = self.state
+        x, y = self._to_screen(fs.x, fs.y, cam)
+        if 0 <= x <= W and 0 <= y <= H:
+            return
+        dx, dy = x - W / 2, y - H / 2
+        t = min((W / 2 - 24) / max(abs(dx), 1e-9), (H / 2 - 24) / max(abs(dy), 1e-9))
+        px, py = W / 2 + dx * t, H / 2 + dy * t
+        self.marker = (px, py)
+        n = math.hypot(dx, dy)
+        ux, uy = dx / n, dy / n
+        tip = (px + ux * 12, py + uy * 12)
+        a = (px - ux * 8 - uy * 8, py - uy * 8 + ux * 8)
+        b = (px - ux * 8 + uy * 8, py - uy * 8 - ux * 8)
+        self.pg.draw.polygon(self.surf, ACCENT, [tip, a, b])
+        away = _km(math.hypot(fs.x - cam[0], fs.y - cam[1]))
+        img = self.font_small.render(f"rocket {away}", True, ACCENT)
+        self.surf.blit(
+            img, (px - ux * 20 - img.get_width() / 2, py - uy * 20 - img.get_height() / 2)
+        )
 
     def _to_screen(self, x, y, cam):
         cx, cy, ppm = cam
@@ -327,36 +433,39 @@ class Renderer:
 
     # --- world layers -----------------------------------------------------------
 
-    def _surface_angles(self, cam, radius, extra=0.06):
+    def _surface_angles(self, cam, radius, extra=0.002, origin=(0.0, 0.0)):
         cx, cy, ppm = cam
+        cx, cy = cx - origin[0], cy - origin[1]
         if math.hypot(cx, cy) < 1.0:
-            ang0 = math.atan2(self.state.y, self.state.x)
+            ang0 = math.atan2(self.state.y - origin[1], self.state.x - origin[0])
         else:
             ang0 = math.atan2(cy, cx)
         half = 1.5 * (W / ppm) / radius + extra
         return ang0, min(math.pi, half)
 
-    def _fill_below(self, radius, color, cam, edge=None):
-        """Fill everything at or below `radius` from the planet center."""
+    def _fill_below(self, radius, color, cam, edge=None, origin=(0.0, 0.0)):
+        """Fill everything at or below `radius` from `origin` (the planet
+        centre unless given), also when the disc is far bigger than the screen."""
         pg = self.pg
         ppm = cam[2]
         r_px = radius * ppm
+        ox, oy = origin
         if r_px < 1.3 * max(W, H):
-            center = self._to_screen(0.0, 0.0, cam)
+            center = self._to_screen(ox, oy, cam)
             pg.draw.circle(self.surf, color, center, r_px)
             if edge:
                 pg.draw.circle(self.surf, edge, center, r_px, width=2)
             return
-        ang0, half = self._surface_angles(cam, radius)
+        ang0, half = self._surface_angles(cam, radius, origin=origin)
         n = 72
         pts = [
-            self._to_screen(radius * math.cos(a), radius * math.sin(a), cam)
+            self._to_screen(ox + radius * math.cos(a), oy + radius * math.sin(a), cam)
             for a in (ang0 - half + 2 * half * i / n for i in range(n + 1))
         ]
         pts = [(max(-30000.0, min(30000.0, x)), max(-30000.0, min(30000.0, y))) for x, y in pts]
         inner = max(0.05 * radius, radius - 8.0 * (W / ppm))
         lo = [
-            self._to_screen(inner * math.cos(a), inner * math.sin(a), cam)
+            self._to_screen(ox + inner * math.cos(a), oy + inner * math.sin(a), cam)
             for a in (ang0 + half, ang0 - half)
         ]
         lo = [(max(-30000.0, min(30000.0, x)), max(-30000.0, min(30000.0, y))) for x, y in lo]
@@ -571,11 +680,13 @@ class Renderer:
                 continue
             fill, shade = self.BODY_COLORS.get(body.kind, (MOON, MOON_SHADE))
             center = self._to_screen(*body.position(t), cam)
-            if not self._on_screen(center, margin=200):
-                continue
             r_px = max(3.0, body.radius * cam[2])
-            self.pg.draw.circle(self.surf, fill, center, r_px)
-            self.pg.draw.circle(self.surf, shade, center, r_px, width=2)
+            if not self._on_screen(center, margin=200 + r_px):
+                continue
+            if r_px == 3.0:
+                self.pg.draw.circle(self.surf, fill, center, r_px)
+            else:  # a close-up of the surface: the disc is bigger than the screen
+                self._fill_below(body.radius, fill, cam, edge=shade, origin=body.position(t))
             soi_px = body.soi * cam[2]
             if 1.4 * r_px < soi_px < 2500:
                 self.pg.draw.circle(self.surf, SPACE_LINE, center, soi_px, width=1)
@@ -807,6 +918,14 @@ class Renderer:
     def draw(self, state, info, trail):
         pg = self.pg
         self.state, self.info, self.trail = state, info, trail
+        if self.mode == "human":
+            for event in pg.event.get(
+                eventtype=[pg.MOUSEWHEEL, pg.MOUSEBUTTONDOWN, pg.MOUSEBUTTONUP, pg.MOUSEMOTION]
+            ):
+                self.handle_event(event)
+            for event in pg.event.get(eventtype=pg.KEYDOWN):
+                if not self.handle_event(event):
+                    pg.event.post(event)  # not a camera key: the script's to read
         cam = self._camera()
         self._taken = [
             self.pg.Rect(0, 0, 300, 280),  # left readout panel
@@ -826,11 +945,10 @@ class Renderer:
         self._draw_trail(cam)
         self._draw_rocket(cam)
         self._draw_hud()
+        self._draw_marker(cam)
 
         if self.mode == "human":
-            for event in pg.event.get(eventtype=[pg.MOUSEWHEEL, pg.MOUSEBUTTONDOWN]):
-                self.handle_event(event)
-            self._draw_zoom_controls()
+            self._draw_controls()
             self.window.blit(self.surf, (0, 0))
             pg.event.pump()
             pg.display.flip()

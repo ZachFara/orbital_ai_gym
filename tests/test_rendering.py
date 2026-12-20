@@ -84,32 +84,98 @@ def test_hud_reads_moon_relative_numbers_after_a_moon_landing() -> None:
     assert u._renderer._soi()[0] == "moon"
 
 
-def test_zoom_persists_across_the_rocket_and_map_views() -> None:
+def _human(env_cls: Any = ToMoonEnv) -> Any:
+    """A human-mode env on SDL's dummy driver, with the frame clock disabled."""
+    env = env_cls(render_mode="human")
+    env.reset()
+    env.render()
+    r = env.renderer
+    r.clock = type("NoClock", (), {"tick": staticmethod(lambda fps: 0)})()
+    return env, r
+
+
+def test_camera_auto_manual_focus_and_marker() -> None:
+    import pygame
+
+    ev = pygame.event.Event
+    env, r = _human()
+    pilot = MoonAutopilot(env)
+    assert r.auto
+    # wheel zoom about the cursor keeps the world point under it fixed
+    cx, cy, span0 = r._auto_cam
+    pos = (W - 100, H // 2)
+    ppm = (W / 2) / span0
+    before = (cx + (pos[0] - W / 2) / ppm, cy - (pos[1] - H / 2) / ppm)
+    assert r.handle_event(ev(pygame.MOUSEWHEEL, x=0, y=-1, pos=pos))
+    assert not r.auto
+    cx, cy, span = r._view
+    ppm = (W / 2) / span
+    after = (cx + (pos[0] - W / 2) / ppm, cy - (pos[1] - H / 2) / ppm)
+    assert span == pytest.approx(span0 * 1.25) and after == pytest.approx(before)
+    # a drag pans, and auto stays off while the rocket flies on
+    r._view = r._auto_cam
+    r.auto = True
+    assert r.handle_event(ev(pygame.MOUSEBUTTONDOWN, button=1, pos=(400, 300)))
+    assert r.handle_event(ev(pygame.MOUSEMOTION, pos=(300, 300), rel=(-100, 0), buttons=(1, 0, 0)))
+    assert r.handle_event(ev(pygame.MOUSEBUTTONUP, button=1, pos=(300, 300)))
+    assert not r.auto and r._view[0] > r._auto_cam[0]
+    assert not r.handle_event(ev(pygame.MOUSEMOTION, pos=(1, 1), rel=(5, 5), buttons=(0, 0, 0)))
+    # fly far enough that the rocket leaves a zoomed-in manual view: edge marker
+    r._zoom_at(40.0, (W / 2, H / 2))
+    _fly_to(env, pilot, lambda i: i["time"] >= 20)
+    env.render()
+    assert r.marker is not None
+    mx, my = r.marker
+    assert 0 <= mx <= W and 0 <= my <= H
+    # F glides back and turns Auto back on
+    assert r.handle_event(ev(pygame.KEYDOWN, key=pygame.K_f))
+    for _ in range(200):
+        env.render()
+        if r.auto:
+            break
+    assert r.auto and r.marker is None
+    assert r._view == pytest.approx(r._auto_cam, rel=0.05)
+
+
+def test_rgb_array_ignores_manual_camera() -> None:
     import pygame
 
     env = ToMoonEnv(render_mode="rgb_array")
     env.reset()
-    pilot = MoonAutopilot(env)
     base = _frame(env)
     r: Any = env.renderer
-    assert r.zoom == 1.0
-    # a key, a wheel notch and a click on the "+" button, one step each
-    assert r.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_EQUALS))
-    assert r.handle_event(pygame.event.Event(pygame.MOUSEWHEEL, x=0, y=1))
-    plus = next(rect for label, rect, _ in r._zoom_buttons() if label == "+")
-    assert r.handle_event(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=plus.center))
-    assert r.zoom == pytest.approx(1.25**3)
-    assert not r.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_a))
-    assert not np.array_equal(_frame(env), base)  # the framing changed
-    _fly_to(env, pilot, lambda i: i["orbit_progress"] >= 1.0)
-    _frame(env, settle=30)  # the map view now
-    assert r.zoom == pytest.approx(1.25**3)  # survived the view change
-    ppm_zoomed = r._camera()[2]
-    r.set_zoom(1.0)
-    assert r._camera()[2] == pytest.approx(ppm_zoomed / 1.25**3, rel=0.05)
-    r.set_zoom(1e9)
-    assert r.zoom == 50.0  # clamped
-    assert r.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_0)) and r.zoom == 1.0
+    r.handle_event(pygame.event.Event(pygame.MOUSEWHEEL, x=0, y=1, pos=(100, 100)))
+    assert np.array_equal(_frame(env), base)
+
+
+def test_minimum_span_on_the_pad_still_draws_ground_and_rocket() -> None:
+    from orbital_gym.rendering import SPAN_MIN
+
+    env, r = _human()
+    for _ in range(40):
+        r._zoom_at(1.25, (W / 2, H / 2))
+    assert r._view[2] == SPAN_MIN
+    env.render()
+    frame = pygame_frame(r)
+    assert frame[H - 20, W // 2].tolist() != frame[20, W // 2].tolist()  # ground below, sky above
+    assert frame[H - 20, W // 2].tolist() == [56, 80, 58]  # ground colour
+    assert frame[: H // 2].mean() > 40.0  # sky, not blank space
+
+
+def pygame_frame(r: Any) -> np.ndarray:
+    import pygame
+
+    return np.transpose(pygame.surfarray.array3d(r.surf), (1, 0, 2))
+
+
+def test_auto_close_up_is_a_few_hundred_metres_wide_on_the_pad_and_at_touchdown() -> None:
+    env = ToMoonEnv(render_mode="rgb_array")
+    env.reset(options={"site_angle": 0.0})
+    _frame(env)
+    assert env.renderer.view_span <= 250.0  # on the pad
+    _fly_to(env, MoonAutopilot(env), lambda i: False)
+    _frame(env, settle=60)
+    assert env.renderer.view_span <= 250.0  # on the moon
 
 
 def test_number_formatting_never_shows_a_negative_zero() -> None:
