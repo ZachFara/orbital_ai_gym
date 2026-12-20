@@ -247,6 +247,11 @@ def run(
         if recorder is not None and record is not None:
             recorder.save(record)
         env.close()
+    return summarise(env_id, policy_name, outs, time.time() - t0)
+
+
+def summarise(env_id: str, policy_name: str, outs: list[Outcome], seconds: float) -> Row:
+    """The row of a set of episode outcomes."""
     terms: dict[str, int] = {}
     for o in outs:
         terms[o.termination] = terms.get(o.termination, 0) + 1
@@ -258,7 +263,7 @@ def run(
         float(np.mean([o.ret for o in outs])),
         float(np.mean([o.dv_used for o in outs])),
         float(np.mean([o.steps for o in outs])),
-        time.time() - t0,
+        seconds,
         terms,
     )
 

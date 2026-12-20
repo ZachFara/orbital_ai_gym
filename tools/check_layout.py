@@ -17,6 +17,7 @@ ALLOWED_DIRS = (
     "tools/",
     "docs/",
     "web/",
+    "space/",
     ".github/",
 )
 

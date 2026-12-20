@@ -1,0 +1,136 @@
+{
+ "id": "baseline-autopilot",
+ "kind": "baseline",
+ "name": "autopilot",
+ "author": "orbital-gym",
+ "licence": "mit",
+ "source": "",
+ "evaluated_at": "2026-12-20T09:39:43Z",
+ "versions": {
+  "orbital_gym": "1.0.0.dev0",
+  "orbital_gym_baselines": "1.0.0.dev0",
+  "git_sha": "f953cbe09eaec42ed2ba94c93b569b1e837e1cc3",
+  "protocol_version": 1,
+  "protocol_sha256": "34aace71779deae4",
+  "python": "3.12.12"
+ },
+ "wrappers": {},
+ "results": [
+  {
+   "env_id": "orbital_gym/TwoStageToOrbit-v0",
+   "status": "ok",
+   "episodes": 8,
+   "success": 1.0,
+   "ret": 7459.778198920004,
+   "dv_used": 4265.609363781382,
+   "steps": 4000.0,
+   "cpu_seconds": 1.0908771670000004,
+   "terminations": {
+    "time_limit": 8
+   },
+   "error": ""
+  },
+  {
+   "env_id": "orbital_gym/OrbitAndReturn-v0",
+   "status": "ok",
+   "episodes": 8,
+   "success": 1.0,
+   "ret": 601.2879629138113,
+   "dv_used": 5217.489922999379,
+   "steps": 2212.0,
+   "cpu_seconds": 0.6485075829999989,
+   "terminations": {
+    "landed_on_pad": 8
+   },
+   "error": ""
+  },
+  {
+   "env_id": "orbital_gym/ToMoon-v0",
+   "status": "ok",
+   "episodes": 8,
+   "success": 0.875,
+   "ret": 3031.589560116254,
+   "dv_used": 8443.591758100487,
+   "steps": 5614.625,
+   "cpu_seconds": 3.816786458000001,
+   "terminations": {
+    "landed_moon_site": 7,
+    "landed_moon": 1
+   },
+   "error": ""
+  },
+  {
+   "env_id": "orbital_gym/ToMars-v0",
+   "status": "ok",
+   "episodes": 8,
+   "success": 0.0,
+   "ret": 2121.3687552852784,
+   "dv_used": 8600.38640867484,
+   "steps": 16100.375,
+   "cpu_seconds": 19.833352209,
+   "terminations": {
+    "landed_mars": 8
+   },
+   "error": ""
+  },
+  {
+   "env_id": "orbital_gym/ToMoon-v1",
+   "status": "ok",
+   "episodes": 8,
+   "success": 0.875,
+   "ret": 3031.5927106421614,
+   "dv_used": 8447.872711026379,
+   "steps": 5620.125,
+   "cpu_seconds": 4.776047416000004,
+   "terminations": {
+    "landed_moon_site": 7,
+    "landed_moon": 1
+   },
+   "error": ""
+  },
+  {
+   "env_id": "orbital_gym/MoonLandingFromOrbit-v0",
+   "status": "ok",
+   "episodes": 16,
+   "success": 0.8125,
+   "ret": 493.18686194500003,
+   "dv_used": 8430.511790881852,
+   "steps": 727.4375,
+   "cpu_seconds": 1.8711785419999956,
+   "terminations": {
+    "landed_moon_site": 13,
+    "landed_moon": 3
+   },
+   "error": ""
+  },
+  {
+   "env_id": "orbital_gym/MarsLandingFromOrbit-v0",
+   "status": "ok",
+   "episodes": 16,
+   "success": 0.0,
+   "ret": 257.4704831298455,
+   "dv_used": 8609.083343723074,
+   "steps": 2564.625,
+   "cpu_seconds": 8.663229833000003,
+   "terminations": {
+    "landed_mars": 16
+   },
+   "error": ""
+  },
+  {
+   "env_id": "orbital_gym/MoonLandingFromOrbit-v1",
+   "status": "ok",
+   "episodes": 16,
+   "success": 0.8125,
+   "ret": 493.1925201856934,
+   "dv_used": 8435.331316939064,
+   "steps": 733.0,
+   "cpu_seconds": 2.018967083000007,
+   "terminations": {
+    "landed_moon_site": 13,
+    "landed_moon": 3
+   },
+   "error": ""
+  }
+ ]
+}
