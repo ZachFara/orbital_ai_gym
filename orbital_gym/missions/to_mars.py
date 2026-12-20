@@ -129,7 +129,7 @@ class ToMarsEnv(TwoStageToOrbitEnv):
     def reset(self, *, seed: int | None = None, options: dict[str, Any] | None = None):
         if options and "site_angle" in options:
             self._site_angle = float(options["site_angle"])
-        elif not hasattr(self, "_site_angle"):
+        elif self._site_angle is None:
             self._site_angle = self.target.site_angle
         if options and "target_phase0" in options:
             self.target_phase0 = float(options["target_phase0"])
@@ -144,6 +144,7 @@ class ToMarsEnv(TwoStageToOrbitEnv):
 
     def set_site_angle(self, site_angle: float) -> None:
         self._site_angle = float(site_angle)
+        self._refresh_state()
 
     def _build_bodies(self) -> None:
         """The star (no rails of its own, seen from the planet's moving frame)

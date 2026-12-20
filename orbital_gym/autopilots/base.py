@@ -24,7 +24,7 @@ def throttle_action(env: TwoStageToOrbitEnv, throttle: float) -> float:
     the action is hover-relative (throttle = hover * exp(a[0]*K)), so invert
     that; otherwise it is the plain [0,1] -> [-1,1]. Shared by every autopilot."""
     if getattr(env, "hover_control", False):
-        hover = max(1e-4, env.hover_throttle())
+        hover = max(1e-4, env.state.hover_throttle)
         a0 = math.log(max(1e-4, throttle) / hover) / env.HOVER_K
         return float(np.clip(a0, -1.0, 1.0))
     return 2.0 * throttle - 1.0
@@ -62,9 +62,9 @@ class Pilot:
     # -- reading the state ----------------------------------------------------------
 
     def _local(self, info: dict[str, Any]) -> LocalState:
-        e, p = self.env, self.env.planet
-        r = np.array([e._rx, e._ry])
-        v = np.array([e._vx, e._vy])
+        st, p = self.env.state, self.env.planet
+        r = np.array([st.x, st.y])
+        v = np.array([st.vx, st.vy])
         rn = float(np.linalg.norm(r))
         u = r / rn
         tw = np.array([-u[1], u[0]])
@@ -87,11 +87,11 @@ class Pilot:
 
     def _accel_avail(self, info: dict[str, Any]) -> float:
         """Thrust acceleration available at the mass reported in info."""
-        return self.env.rocket.stages[self.env._stage].thrust / info["mass"]
+        return self.env.rocket.stages[self.env.state.stage].thrust / info["mass"]
 
     def _accel_now(self) -> float:
         """Thrust acceleration available at the env's current mass."""
-        return self.env.rocket.stages[self.env._stage].thrust / self.env._mass
+        return self.env.state.a_max
 
     # -- commanding the rocket ---------------------------------------------------------
 
@@ -100,11 +100,14 @@ class Pilot:
         `gate` (rad), hold the throttle at zero while the attitude error is
         larger than that, so the burn starts aligned."""
         e = self.env
-        err = _wrap_pi(theta - e._theta)
+        err = _wrap_pi(theta - e.state.theta)
         if gate is not None and abs(err) > gate:
             throttle = 0.0
         if e.attitude_control:
-            ux, uy, tx, ty = e._local_frame()
+            st = e.state
+            rn = math.hypot(st.x, st.y)
+            ux, uy = st.x / rn, st.y / rn
+            tx, ty = uy, -ux  # "east": the tangent the env's local frame uses
             wx, wy = math.cos(theta), math.sin(theta)
             return np.array(
                 [throttle_action(e, throttle), wx * ux + wy * uy, wx * tx + wy * ty],

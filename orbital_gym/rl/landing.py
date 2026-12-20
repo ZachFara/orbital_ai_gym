@@ -67,9 +67,7 @@ def snapshot(env: Any) -> dict:
     for k, v in env.__dict__.items():
         if not k.startswith("_") or k in SNAP_SKIP:
             continue
-        if k == "_trail":
-            v = [(env._rx, env._ry)]
-        elif k == "_debris":
+        if k == "_debris":
             v = None
         d[k] = copy.deepcopy(v)
     return d
@@ -427,7 +425,8 @@ class LandingEnv(gym.Env):
         u._episode_return = 0.0
         u._terminal = None
         u._debris = None
-        u._trail = [(u._rx, u._ry)]
+        u.trail = [(u._rx, u._ry)]
+        u._refresh_state()
 
     def _perturb(self, lam: float) -> None:
         u = self.env
@@ -483,7 +482,7 @@ class LandingEnv(gym.Env):
     def _guidance(self) -> Guidance:
         """The zero-effort landing instruments for the current state (one
         object serves both the observation channels and the potential)."""
-        return Guidance.from_env(self.env, self.env._site_angle)
+        return Guidance.from_state(self.env.target_body, self.env.state, self.env._site_angle)
 
     def _potential(self) -> float:
         u, rc = self.env, self.rc

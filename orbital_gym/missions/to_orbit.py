@@ -75,6 +75,7 @@ Truncation at max_episode_steps (handled internally).
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence
 from typing import Any, ClassVar
 
 import gymnasium as gym
@@ -85,6 +86,7 @@ from ..kinematics import TWO_PI as TWO_PI
 from ..kinematics import elements as _elements
 from ..kinematics import wrap_pi as _wrap_pi
 from ..presets import G0, PLANETS, ROCKETS, Planet, Rocket, total_delta_v
+from ..state import FlightState
 
 
 class TwoStageToOrbitEnv(gym.Env):
@@ -93,6 +95,13 @@ class TwoStageToOrbitEnv(gym.Env):
     SUCCESS: ClassVar[tuple[str, ...]] = ("orbit",)
     OBS_SIZE = 9  # subclasses that append observations override this
     HOVER_K = 3.0  # hover_control action gain: a[0]=+-1 is exp(+-3) ~ 20x/0.05x hover
+    # class defaults so one state builder serves every mission
+    bodies: Sequence[Any] = ()
+    planet_soi: float = math.inf
+    _site_angle: float | None = None
+    _contact = False
+    _hold = 0.0
+    state: FlightState
 
     def __init__(
         self,
@@ -167,7 +176,8 @@ class TwoStageToOrbitEnv(gym.Env):
         self._terminal: str | None = None
         self._episode_return = 0.0
         self._debris: dict | None = None
-        self._trail: list[tuple[float, float]] = [(self._rx, self._ry)]
+        self.trail: list[tuple[float, float]] = [(self._rx, self._ry)]
+        self._refresh_state()
         return self._obs(), self._info()
 
     def step(self, action):
@@ -218,9 +228,9 @@ class TwoStageToOrbitEnv(gym.Env):
                 break
 
         self._steps += 1
-        self._trail.append((self._rx, self._ry))
-        if len(self._trail) > 6000:
-            del self._trail[:2000]
+        self.trail.append((self._rx, self._ry))
+        if len(self.trail) > 6000:
+            del self.trail[:2000]
         alt_after = self._altitude()
         cutoff = self.planet.space_altitude
         reward = self._step_reward(alt_before, alt_after, space_time)
@@ -255,6 +265,7 @@ class TwoStageToOrbitEnv(gym.Env):
             self._terminal = "time_limit"
 
         self._episode_return += reward
+        self._refresh_state()
         if self.render_mode == "human":
             self.render()
         return self._obs(), float(reward), terminated, truncated, self._info()
@@ -272,7 +283,7 @@ class TwoStageToOrbitEnv(gym.Env):
             from ..rendering import Renderer
 
             self._renderer = Renderer(self, self.render_mode)
-        return self._renderer.draw()
+        return self._renderer.draw(self.state, self._info(), self.trail)
 
     def close(self):
         if self._renderer is not None:
@@ -536,6 +547,54 @@ class TwoStageToOrbitEnv(gym.Env):
         info["success"] = self._success(info["orbit"])
         return info
 
+    def _soi_name(self) -> str:
+        """The sphere of influence the rocket is in: the smallest non-star body
+        it is inside, else the star once past the planet's own sphere, else
+        "planet"."""
+        t = self._time
+        for body in sorted((b for b in self.bodies if b.kind != "star"), key=lambda b: b.soi):
+            if body.in_soi(self._rx, self._ry, t):
+                return str(body.name)
+        if math.hypot(self._rx, self._ry) > self.planet_soi:
+            for body in self.bodies:
+                if body.kind == "star":
+                    return str(body.name)
+        return "planet"
+
+    def _refresh_state(self) -> None:
+        """Build the public `state` snapshot. Called wherever the vehicle moves:
+        reset, step, `_teleport`, `set_site_angle`, practice placement."""
+        peri, apo, energy, ecc = self._orbit_elements()
+        d = self._debris
+        self.state = FlightState(
+            time=self._time,
+            step=self._steps,
+            x=self._rx,
+            y=self._ry,
+            vx=self._vx,
+            vy=self._vy,
+            theta=self._theta,
+            throttle=self._throttle_actual,
+            stage=self._stage,
+            fuel=self._fuel,
+            mass=self._mass,
+            dv_used=self._dv_used,
+            dv_remaining=self.delta_v_remaining(),
+            a_max=self.rocket.stages[self._stage].thrust / self._mass,
+            hover_throttle=self.hover_throttle(),
+            altitude=self._altitude(),
+            periapsis=peri,
+            apoapsis=apo,
+            energy=energy,
+            eccentricity=ecc,
+            soi=self._soi_name(),
+            contact=self._contact,
+            hold=self._hold,
+            debris=None if d is None else (d["rx"], d["ry"], d["theta"]),
+            site_angle=self._site_angle,
+            termination=self._terminal,
+        )
+
     def _success(self, orbit: bool) -> bool:
         """Mission accomplished: a SUCCESS termination, or, for the mission
         whose goal IS the orbit, still in one when time runs out (the env
@@ -550,3 +609,4 @@ class TwoStageToOrbitEnv(gym.Env):
         if theta is not None:
             self._theta = theta
         self._airborne = self._altitude() > 100.0
+        self._refresh_state()

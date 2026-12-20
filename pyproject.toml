@@ -50,7 +50,7 @@ line-length = 100
 target-version = "py310"
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "I", "B", "UP", "C90", "SIM", "N", "RUF"]
+select = ["E", "F", "W", "I", "B", "UP", "C90", "SIM", "N", "RUF", "SLF"]
 ignore = [
     "E501",  # the formatter owns line length; long strings/comments allowed
     "N806",  # physics notation: R, E, H, M, A... as local names
@@ -66,6 +66,13 @@ mccabe.max-complexity = 12
 "orbital_gym/rendering.py" = ["C901"]
 "orbital_gym/autopilots/*.py" = ["C901"]
 "scripts/fly_manual.py" = ["C901"]
+# SLF001 (decision 0011 section 8): the renderer and pilots read env.state, never env._x.
+# tests may inspect the unit they test; the rest are temporary and each is removed by its ticket
+"tests/**" = ["SLF001"]
+"orbital_gym/rl/landing.py" = ["SLF001"]  # MIT-899
+"orbital_gym/rl/trainer.py" = ["SLF001"]  # MIT-899
+"scripts/fly_moon_policy.py" = ["SLF001"]  # MIT-899
+"scripts/autopilot_demo.py" = ["SLF001"]  # MIT-897
 
 [tool.mypy]
 python_version = "3.10"

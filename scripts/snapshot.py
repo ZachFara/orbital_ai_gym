@@ -97,15 +97,15 @@ def snapshot(
 
     while True:
         frame = np.asarray(env.render())
-        rd = mission.renderer  # reads private renderer state until MIT-895's public FlightState
+        rd = mission.renderer
         mode = str(getattr(pilot_obj, "mode", pilot))
         log.append(
             dict(
                 step=step,
-                t=float(mission._time),
+                t=float(mission.state.time),
                 view_span=float(rd.view_span),
-                blend=float(rd._blend),
-                focus=str(getattr(rd, "_focus_name", "planet")),
+                blend=float(rd.blend),
+                focus=str(getattr(rd, "focus_name", "planet")),
                 altitude=float(info.get("altitude", math.nan)),
                 mode=mode,
             )
