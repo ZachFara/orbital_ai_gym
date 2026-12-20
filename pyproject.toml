@@ -14,6 +14,8 @@ dependencies = ["orbital-gym", "orbital-gym-baselines"]
 [project.optional-dependencies]
 render = ["orbital-gym[render]"]
 train = ["orbital-gym-baselines[train]"]
+hub = ["orbital-gym-baselines[hub]"]
+notebook = ["nbconvert>=7", "ipykernel>=6", "nbformat>=5"]
 dev = [
     "pytest>=8",
     "pillow>=10",
