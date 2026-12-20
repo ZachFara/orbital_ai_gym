@@ -245,7 +245,7 @@ def test_return_flight_points_at_the_pad_dims_the_old_trail_and_glows_on_reentry
     pilot = ReturnAutopilot(env)
     env.render()
     r: Any = env.renderer
-    info, n, glow, pad_label, cut = env._info(), 0, 0.0, None, None
+    info, n, glow, pad_label, cut = env.info(), 0, 0.0, None, None
     while True:
         n += 1
         if n % 10 == 0:
