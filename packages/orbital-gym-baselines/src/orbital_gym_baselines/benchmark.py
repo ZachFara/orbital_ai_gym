@@ -47,7 +47,8 @@ PRACTICE_MISSION = {
     "orbital_gym/MarsLandingFromOrbit-v0": "orbital_gym/ToMars-v0",
 }
 ENV_IDS = (*PILOTS, *PRACTICE_IDS)
-POLICIES = ("random", "autopilot", "ppo")
+SB3_POLICIES = ("ppo", "sac", "td3")  # trained policies: a model path per env
+POLICIES = ("random", "autopilot", *SB3_POLICIES)
 
 
 @dataclass(frozen=True)
@@ -121,10 +122,10 @@ def autopilot_policy(env: gym.Env[Any, Any], env_id: str) -> Policy:
     return act_from_orbit
 
 
-def ppo_policy(path: str) -> Policy:
-    from stable_baselines3 import PPO
+def sb3_policy(algo: str, path: str) -> Policy:
+    import stable_baselines3 as sb3
 
-    model = PPO.load(path, device="cpu")
+    model = getattr(sb3, algo.upper()).load(path, device="cpu")
 
     def act(obs: np.ndarray, info: dict[str, Any]) -> np.ndarray:
         action, _ = model.predict(obs, deterministic=True)
@@ -216,8 +217,9 @@ def make_policy(
         return random_policy(env, seed)
     if name == "autopilot":
         return autopilot_policy(env, env_id)
-    if name == "ppo":
-        return ppo_policy(models[env_id]) if env_id in models else None
+    if name in SB3_POLICIES:
+        key = env_id if name == "ppo" else f"{name}:{env_id}"  # ppo keeps the plain env id key
+        return sb3_policy(name, models[key]) if key in models else None
     raise ValueError(name)
 
 
@@ -237,7 +239,7 @@ def run(
     t0 = time.time()
     for i, ep in enumerate(eps):
         recording = record is not None and i == 0
-        env = make_env(env_id, "rgb_array" if recording else None, aids=policy_name == "ppo")
+        env = make_env(env_id, "rgb_array" if recording else None, aids=policy_name in SB3_POLICIES)
         policy = make_policy(policy_name, env, env_id, ep.seed, models)
         if policy is None:
             env.close()
