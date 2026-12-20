@@ -173,6 +173,7 @@ Fly it yourself (arrows steer, space toggles throttle, `s` stages, 1/2/3 time
 warp). The camera is Auto by default (close-ups at the pad and at every
 touchdown); the mouse wheel (zooms about the cursor), a drag (pans) or `+`/`-`
 switch to Manual, and `F` or the on-screen button glides back to the rocket.
+`T` toggles the target arrow and the predicted-touchdown marker.
 This works in every `--render` window:
 
 ```bash
