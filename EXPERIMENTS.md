@@ -319,7 +319,7 @@ full mission from the launch pad on all 48 sites: 48/48 `landed_moon_site`,
 deliverable. Other preserved checkpoints: best_94pct (45/48, 0 crashes),
 best_97pct (46/48, 1 crash).
 
-## New environment: ToMars-v0 (2026-11-11)
+## New environment: orbital_gym/ToMars-v0 (2026-11-11)
 
 Three-stage rocket, a star at the centre of a compact system (planet year
 3.9 h, Hohmann transfer 2.8 h, planet 0.35% of the star's mass), a

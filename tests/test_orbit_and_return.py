@@ -28,7 +28,7 @@ def test_gymnasium_api_conformance() -> None:
 
 
 def test_registered_id_and_obs_shape() -> None:
-    env = gym.make("OrbitAndReturn-v0", planet="easy")
+    env = gym.make("orbital_gym/OrbitAndReturn-v0", planet="easy")
     obs, info = env.reset()
     assert obs.shape == (12,)
     # at reset the rocket sits on the pad: bearing 0, no hold progress

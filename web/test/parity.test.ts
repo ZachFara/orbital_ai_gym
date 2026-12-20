@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { PRACTICE_TASKS, PracticeEnv, makeEnv, parseBank, type Env } from "../src";
+import { shortId, PRACTICE_TASKS, PracticeEnv, makeEnv, parseBank, type Env } from "../src";
 
 const GOLDEN = new URL("../../tests/golden/", import.meta.url);
 const actions: Record<string, number[][]> = JSON.parse(
@@ -13,9 +13,9 @@ const STRICT = { rtol: 1e-9, atol: 1e-12 };
 // The practice ids end in channels like sqrt(vimp^2 - vt^2) (cancellation: 1e-8 abs noise from last-bit libm
 // differences) and, for Mars, 500 chaotic steps; measured maxima are in web/README.md.
 const TOL: Record<string, { rtol: number; atol: number }> = {
-  "MoonLandingFromOrbit-v0": { rtol: 1e-9, atol: 1e-7 },
-  "MoonLandingFromOrbit-v1": { rtol: 1e-9, atol: 1e-7 },
-  "MarsLandingFromOrbit-v0": { rtol: 3e-8, atol: 1e-8 },
+  "orbital_gym/MoonLandingFromOrbit-v0": { rtol: 1e-9, atol: 1e-7 },
+  "orbital_gym/MoonLandingFromOrbit-v1": { rtol: 1e-9, atol: 1e-7 },
+  "orbital_gym/MarsLandingFromOrbit-v0": { rtol: 3e-8, atol: 1e-8 },
 };
 const tolFor = (id: string) => ({
   rtol: Number(process.env.PARITY_RTOL ?? (TOL[id] ?? STRICT).rtol),
@@ -33,9 +33,9 @@ function close(id: string, got: number, want: number, where: string): void {
 }
 
 const BANKS: Record<string, string> = {
-  "MoonLandingFromOrbit-v0": "moon_v0",
-  "MoonLandingFromOrbit-v1": "moon_v1",
-  "MarsLandingFromOrbit-v0": "mars_v0",
+  "orbital_gym/MoonLandingFromOrbit-v0": "moon_v0",
+  "orbital_gym/MoonLandingFromOrbit-v1": "moon_v1",
+  "orbital_gym/MarsLandingFromOrbit-v0": "mars_v0",
 };
 
 async function make(id: string): Promise<Env> {
@@ -44,8 +44,8 @@ async function make(id: string): Promise<Env> {
   return new PracticeEnv(id, { bank });
 }
 
-for (const id of ["TwoStageToOrbit-v0", "OrbitAndReturn-v0", "ToMoon-v0", "ToMoon-v1", "ToMars-v0", ...Object.keys(PRACTICE_TASKS)]) {
-  const golden = JSON.parse(readFileSync(new URL(`${id}.json`, GOLDEN), "utf8"));
+for (const id of ["orbital_gym/TwoStageToOrbit-v0", "orbital_gym/OrbitAndReturn-v0", "orbital_gym/ToMoon-v0", "orbital_gym/ToMoon-v1", "orbital_gym/ToMars-v0", ...Object.keys(PRACTICE_TASKS)]) {
+  const golden = JSON.parse(readFileSync(new URL(`${shortId(id)}.json`, GOLDEN), "utf8"));
   describe(id, () => {
     for (const kind of ["uniform", "climb"]) {
       it(`replays the ${kind} trajectory`, async () => {

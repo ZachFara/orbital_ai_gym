@@ -4,6 +4,8 @@
  * watch the exact flight; it is left out when the link would get too long.
  */
 
+import { fullId, shortId } from "../ids";
+
 export type Mode = "fly" | "auto" | "ai";
 
 export interface RunState {
@@ -76,7 +78,7 @@ export async function decodeLog(s: string): Promise<Int8Array[]> {
 }
 
 export async function encodeHash(s: RunState): Promise<string> {
-  const p = new URLSearchParams({ env: s.env, seed: String(s.seed), mode: s.mode });
+  const p = new URLSearchParams({ env: shortId(s.env), seed: String(s.seed), mode: s.mode });
   if (s.site !== undefined) p.set("site", String(s.site));
   const start = "#" + p.toString();
   if (!s.log?.length) return start;
@@ -93,7 +95,7 @@ export async function decodeHash(hash: string): Promise<RunState | null> {
   const seed = Number(p.get("seed") ?? 0);
   const site = p.get("site");
   const s: RunState = {
-    env,
+    env: fullId(env), // old short links (`ToMoon-v1`) and namespaced ones both work
     seed: Number.isFinite(seed) ? Math.trunc(seed) : 0,
     mode: mode === "auto" || mode === "ai" ? mode : "fly",
   };

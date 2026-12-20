@@ -5,10 +5,10 @@
 `orbital-gym` is a family of 2D rocket-mission environments for Gymnasium,
 plus the reference pilots and the reinforcement-learning tooling that prove
 they can be flown. The missions form a difficulty ladder on one physics
-core: launch to orbit (`TwoStageToOrbit-v0`), orbit and return to the pad
-(`OrbitAndReturn-v0`), a lunar landing with an on-rails moon (`ToMoon-v0`),
+core: launch to orbit (`orbital_gym/TwoStageToOrbit-v0`), orbit and return to the pad
+(`orbital_gym/OrbitAndReturn-v0`), a lunar landing with an on-rails moon (`orbital_gym/ToMoon-v0`),
 and a three-stage interplanetary flight to a Mars-like planet around a
-star (`ToMars-v0`). Two things are deliverable to the outside world: the
+star (`orbital_gym/ToMars-v0`). Two things are deliverable to the outside world: the
 environments as a pip package people can practice RL on, and the evidence
 (scripted pilots that close every mission, learned policies with logged
 experiments) that the ladder is solvable. The physics is deliberately
@@ -52,7 +52,7 @@ Rules:
 - Composition, not hooks: missions do not subclass the physics. Mission
   subclasses share a base for genuinely shared rules (the launch panel, the
   ascent reward, the orbit-hold phase).
-- Registered ids stay immutable benchmarks (decision 0006). A factory
+- Registered ids stay immutable benchmarks (decision 0006) and live under the `orbital_gym/` namespace (decision 0015). A factory
   reproduces each id exactly, and the parity gate (`tests/test_parity.py`)
   proves it at every step of the refactor.
 

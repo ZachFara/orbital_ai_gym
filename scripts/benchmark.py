@@ -2,8 +2,8 @@
 policy, the scripted autopilot and (where a model is given) a trained PPO.
 
     python scripts/benchmark.py                                   # random + autopilot, all envs
-    python scripts/benchmark.py --ppo MoonLandingFromOrbit-v0=models/ppo-zem-v15-polish/best_100pct.zip
-    python scripts/benchmark.py --envs ToMoon-v0 ToMars-v0 --episodes 4
+    python scripts/benchmark.py --ppo orbital_gym/MoonLandingFromOrbit-v0=models/ppo-zem-v15-polish/best_100pct.zip
+    python scripts/benchmark.py --envs orbital_gym/ToMoon-v0 orbital_gym/ToMars-v0 --episodes 4
     python scripts/benchmark.py --record docs/media                # a GIF per (env, baseline)
 
 The protocol (fixed sites and seeds per env) is `orbital_gym_baselines.benchmark`.
@@ -43,7 +43,9 @@ def main() -> None:
             record = None
             if args.record and policy != "random":
                 os.makedirs(args.record, exist_ok=True)
-                record = os.path.join(args.record, f"{env_id.replace('-v0', '')}_{policy}.gif")
+                record = os.path.join(
+                    args.record, f"{env_id.split('/')[-1].replace('-v0', '')}_{policy}.gif"
+                )
             row = run(env_id, policy, models, args.episodes, record)
             if row is None:
                 continue

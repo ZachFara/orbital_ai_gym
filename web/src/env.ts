@@ -36,7 +36,7 @@ export interface EnvOptions {
   // ToMoon / ToMars (orbitFraction, holdReward... also apply to both; defaults: moon 0.5, Mars 0.25)
   moon?: string | Moon;
   system?: string | StarSystem;
-  /** ToMoon-v1: landing legs (contact limits and the engine-off hold); null is v0. */
+  /** orbital_gym/ToMoon-v1: landing legs (contact limits and the engine-off hold); null is v0. */
   touchdown?: TouchdownRules | null;
   targetPhase0?: number;
   holdReward?: number;
@@ -82,10 +82,10 @@ export class OrbitalEnv implements Env {
   >;
 
   constructor(id: string, options: EnvOptions = {}) {
-    const isReturn = id === "OrbitAndReturn-v0";
-    const isMoon = id === "ToMoon-v0" || id === "ToMoon-v1";
-    const isMars = id === "ToMars-v0";
-    if (!isReturn && !isMoon && !isMars && id !== "TwoStageToOrbit-v0") throw new Error(`unknown env id: ${id}`);
+    const isReturn = id === "orbital_gym/OrbitAndReturn-v0";
+    const isMoon = id === "orbital_gym/ToMoon-v0" || id === "orbital_gym/ToMoon-v1";
+    const isMars = id === "orbital_gym/ToMars-v0";
+    if (!isReturn && !isMoon && !isMars && id !== "orbital_gym/TwoStageToOrbit-v0") throw new Error(`unknown env id: ${id}`);
     const planet = options.planet ?? "easy";
     this.planet = typeof planet === "string" ? PLANETS[planet] : planet;
     const defaultRocket = isMars
@@ -135,7 +135,7 @@ export class OrbitalEnv implements Env {
     };
     if (isMoon) {
       const moon = options.moon ?? MOONS[this.planet.name] ?? MOONS.easy;
-      const touchdown = options.touchdown === undefined ? (id === "ToMoon-v1" ? new TouchdownRules() : null) : options.touchdown;
+      const touchdown = options.touchdown === undefined ? (id === "orbital_gym/ToMoon-v1" ? new TouchdownRules() : null) : options.touchdown;
       this.mission = new ToMoon(this.sim, m, landing, typeof moon === "string" ? MOONS[moon] : moon, touchdown);
     } else if (isMars) {
       const system = options.system ?? "easy";

@@ -276,20 +276,24 @@ def to_mars(
 # The envs enforce their own max_episode_steps (needed for internal reward
 # bookkeeping), so no TimeLimit wrapper here.
 register(
-    id="TwoStageToOrbit-v0",
+    id="orbital_gym/TwoStageToOrbit-v0",
     entry_point="orbital_gym.registry:two_stage_to_orbit",
     max_episode_steps=None,
 )
 register(
-    id="OrbitAndReturn-v0",
+    id="orbital_gym/OrbitAndReturn-v0",
     entry_point="orbital_gym.registry:orbit_and_return",
     max_episode_steps=None,
 )
-register(id="ToMoon-v0", entry_point="orbital_gym.registry:to_moon", max_episode_steps=None)
-register(id="ToMars-v0", entry_point="orbital_gym.registry:to_mars", max_episode_steps=None)
+register(
+    id="orbital_gym/ToMoon-v0", entry_point="orbital_gym.registry:to_moon", max_episode_steps=None
+)
+register(
+    id="orbital_gym/ToMars-v0", entry_point="orbital_gym.registry:to_mars", max_episode_steps=None
+)
 # v1 landing rules (decision 0010): legs with contact limits and a hold
 register(
-    id="ToMoon-v1",
+    id="orbital_gym/ToMoon-v1",
     entry_point="orbital_gym.registry:to_moon",
     max_episode_steps=None,
     kwargs={"touchdown": TouchdownRules()},
@@ -297,17 +301,17 @@ register(
 # The practice ladder (decision 0008): one leg of a mission, from shipped
 # expert state. The wrapper enforces its own step window.
 register(
-    id="MoonLandingFromOrbit-v0",
+    id="orbital_gym/MoonLandingFromOrbit-v0",
     entry_point="orbital_gym.practice:MoonLandingFromOrbit",
     max_episode_steps=None,
 )
 register(
-    id="MarsLandingFromOrbit-v0",
+    id="orbital_gym/MarsLandingFromOrbit-v0",
     entry_point="orbital_gym.practice:MarsLandingFromOrbit",
     max_episode_steps=None,
 )
 register(
-    id="MoonLandingFromOrbit-v1",
+    id="orbital_gym/MoonLandingFromOrbit-v1",
     entry_point="orbital_gym.practice:MoonLandingFromOrbitV1",
     max_episode_steps=None,
 )

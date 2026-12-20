@@ -19,7 +19,7 @@ def _empty_tank(env: OrbitalEnv[Any]) -> None:
 
 
 def test_registered_id_and_obs_size() -> None:
-    env = gym.make("ToMars-v0")
+    env = gym.make("orbital_gym/ToMars-v0")
     obs, info = env.reset()
     assert obs.shape == (43,)
     assert info["soi"] == "planet"

@@ -24,7 +24,7 @@ describe("bodies", () => {
 
 describe("env", () => {
   it("rejects stepping a finished episode and restarts on reset", () => {
-    const env = makeEnv("TwoStageToOrbit-v0");
+    const env = makeEnv("orbital_gym/TwoStageToOrbit-v0");
     env.reset(0);
     let r = env.step([-1, 0, 0]);
     while (!r.terminated && !r.truncated) r = env.step([-1, 0, 0]); // engine off: falls back

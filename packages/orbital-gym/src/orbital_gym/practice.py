@@ -190,7 +190,7 @@ MOON_TASK = LandingTask(
     site_sigma_max=0.04,
     window=1_800,  # max ttl ~1,300 (one 60 km orbit + the descent) plus slack
 )
-# v1: the same task under the landing-legs rules (ToMoon-v1); its own bank,
+# v1: the same task under the landing-legs rules (orbital_gym/ToMoon-v1); its own bank,
 # since the expert's flights end with the 5 s hold
 MOON_V1_TASK = replace(
     MOON_TASK,
@@ -518,19 +518,19 @@ class FromOrbit(LandingEnv):
 
 
 class MoonLandingFromOrbit(FromOrbit):
-    """`MoonLandingFromOrbit-v0`."""
+    """`orbital_gym/MoonLandingFromOrbit-v0`."""
 
     TASK = MOON_TASK
 
 
 class MarsLandingFromOrbit(FromOrbit):
-    """`MarsLandingFromOrbit-v0`."""
+    """`orbital_gym/MarsLandingFromOrbit-v0`."""
 
     TASK = MARS_TASK
 
 
 class MoonLandingFromOrbitV1(FromOrbit):
-    """`MoonLandingFromOrbit-v1`."""
+    """`orbital_gym/MoonLandingFromOrbit-v1`."""
 
     TASK = MOON_V1_TASK
 

@@ -10,7 +10,10 @@ from tests.parity import diff, report
 
 @pytest.mark.parametrize(
     "env_id",
-    [pytest.param(i, marks=pytest.mark.slow) if i == "ToMars-v0" else i for i in replays.IDS],
+    [
+        pytest.param(i, marks=pytest.mark.slow) if i == "orbital_gym/ToMars-v0" else i
+        for i in replays.IDS
+    ],
 )
 def test_replay_matches_golden(env_id: str) -> None:
     gold = replays.load(env_id)

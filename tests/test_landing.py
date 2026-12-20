@@ -40,7 +40,7 @@ class Block:
             raise ImportError("blocked: " + name)
 sys.meta_path.insert(0, Block())
 import gymnasium as gym, numpy as np, orbital_gym
-for env_id in ("MoonLandingFromOrbit-v0", "MoonLandingFromOrbit-v1", "MarsLandingFromOrbit-v0"):
+for env_id in ("orbital_gym/MoonLandingFromOrbit-v0", "orbital_gym/MoonLandingFromOrbit-v1", "orbital_gym/MarsLandingFromOrbit-v0"):
     env = gym.make(env_id)
     env.reset(seed=0)
     for _ in range(5):
@@ -50,7 +50,9 @@ assert "orbital_gym_baselines.autopilots" not in sys.modules
     subprocess.run([sys.executable, "-c", code], check=True)
 
 
-@pytest.mark.parametrize("env_id", ["MoonLandingFromOrbit-v0", "MarsLandingFromOrbit-v0"])
+@pytest.mark.parametrize(
+    "env_id", ["orbital_gym/MoonLandingFromOrbit-v0", "orbital_gym/MarsLandingFromOrbit-v0"]
+)
 def test_nominal_episodes_start_at_parking_orbit_entry(env_id: str) -> None:
     env = gym.make(env_id, nominal=True)
     u: Any = env.unwrapped
@@ -74,8 +76,8 @@ def test_nominal_episodes_start_at_parking_orbit_entry(env_id: str) -> None:
 
 
 def test_practice_id_is_native_and_the_recipe_adds_the_aids() -> None:
-    native = gym.make("MoonLandingFromOrbit-v0", nominal=True)
-    aided = reference_recipe(gym.make("MoonLandingFromOrbit-v0", nominal=True))
+    native = gym.make("orbital_gym/MoonLandingFromOrbit-v0", nominal=True)
+    aided = reference_recipe(gym.make("orbital_gym/MoonLandingFromOrbit-v0", nominal=True))
     o_n, _ = native.reset(seed=3, options={"site_angle": 1.0})
     o_a, _ = aided.reset(seed=3, options={"site_angle": 1.0})
     assert o_n.shape == (31,) and o_a.shape == (39,)  # 30 mission + time left; + 8 guidance

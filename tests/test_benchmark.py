@@ -12,19 +12,19 @@ def test_protocol_is_fixed_and_distinct_per_env() -> None:
         eps = protocol(env_id)
         assert eps == protocol(env_id)  # deterministic
         assert len({(e.seed, e.site) for e in eps}) == len(eps)
-    assert all(e.site is not None for e in protocol("ToMoon-v0"))
-    assert all(e.site is None for e in protocol("OrbitAndReturn-v0"))
-    assert len(protocol("MoonLandingFromOrbit-v0", 4)) == 4
+    assert all(e.site is not None for e in protocol("orbital_gym/ToMoon-v0"))
+    assert all(e.site is None for e in protocol("orbital_gym/OrbitAndReturn-v0"))
+    assert len(protocol("orbital_gym/MoonLandingFromOrbit-v0", 4)) == 4
 
 
 def test_autopilot_rows_land_and_random_rows_do_not() -> None:
-    pad = run("OrbitAndReturn-v0", "autopilot", episodes=1)
+    pad = run("orbital_gym/OrbitAndReturn-v0", "autopilot", episodes=1)
     assert pad is not None and pad.success == 1.0 and pad.terminations == {"landed_on_pad": 1}
-    moon = run("MoonLandingFromOrbit-v0", "autopilot", episodes=2)
+    moon = run("orbital_gym/MoonLandingFromOrbit-v0", "autopilot", episodes=2)
     assert moon is not None and moon.episodes == 2
     assert all(t.startswith("landed_moon") for t in moon.terminations)
-    rnd = run("TwoStageToOrbit-v0", "random", episodes=2)
+    rnd = run("orbital_gym/TwoStageToOrbit-v0", "random", episodes=2)
     assert rnd is not None and rnd.success == 0.0
-    assert run("ToMoon-v0", "ppo") is None  # no model given: no row
+    assert run("orbital_gym/ToMoon-v0", "ppo") is None  # no model given: no row
     md = table([pad, moon, rnd])
-    assert md.count("\n") == 4 and "`OrbitAndReturn-v0` | autopilot | 1 | 100%" in md
+    assert md.count("\n") == 4 and "`orbital_gym/OrbitAndReturn-v0` | autopilot | 1 | 100%" in md

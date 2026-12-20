@@ -4,6 +4,7 @@
  * channels and the lander action frame that the trained policies (ppo-zem-v15, ppo-v1-legs-ft2) were trained on.
  */
 
+import { shortId } from "./ids";
 import type { Env, EnvState, StepResult } from "./env";
 import { Guidance } from "./guidance";
 import type { Info, ResetOptions } from "./missions";
@@ -52,7 +53,7 @@ export const REFERENCE_REWARD: RewardConfig = {
 
 /** The reference reward with the scales of the practice id's body. */
 export function referenceReward(id: string): RewardConfig {
-  return id.startsWith("Mars")
+  return shortId(id).startsWith("Mars")
     ? { ...REFERENCE_REWARD, dScale: 850_000.0, vScale: 934.0, missScale: 50_000.0, softScale: 50_000.0 }
     : REFERENCE_REWARD;
 }

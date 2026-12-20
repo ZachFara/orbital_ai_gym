@@ -9,6 +9,10 @@ a learned PPO policy lands the moon mission on the site 48/48 from the
 launch pad (`EXPERIMENTS.md`). `ToMars-v0` has no RL attempt yet. The
 quality gates are in place with no baseline exceptions left (decision 0002).
 
+MIT-901 (D1 on the two-package layout, supersedes PR #15): metadata for both packages, one `VERSION`
+(`1.0.0.dev0`), ids namespaced as `orbital_gym/...` with no aliases, tag-driven release workflow
+(decision 0015). Publishing (PyPI registration, the tag) is the owner's.
+
 ## Task list (dependency order; one session each)
 
 Done criteria apply in addition to the standing rules: `make check` green,

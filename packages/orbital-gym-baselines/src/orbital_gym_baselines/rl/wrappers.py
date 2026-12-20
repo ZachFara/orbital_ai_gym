@@ -1,6 +1,6 @@
 """The training aids of the landing task, as optional wrappers (decision 0012).
 
-A practice id (`MoonLandingFromOrbit-v0`, ...) is the native task: the
+A practice id (`orbital_gym/MoonLandingFromOrbit-v0`, ...) is the native task: the
 mission's observation (plus the time left in the window), the mission's
 action and the mission's reward. What made the reference result
 (`ppo-zem-v15`, EXPERIMENTS.md) learnable is here, one wrapper each:

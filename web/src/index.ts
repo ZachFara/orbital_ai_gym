@@ -1,3 +1,4 @@
+export { fullId, shortId } from "./ids";
 export { makeEnv, OrbitalEnv, type Env, type EnvOptions, type EnvState, type StepResult } from "./env";
 export { Simulation, type VehicleState, type FlightState, type Debris } from "./simulation";
 export { Mission, TwoStageToOrbit, OrbitAndReturn, type Info } from "./missions";
