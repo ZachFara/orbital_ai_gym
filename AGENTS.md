@@ -92,7 +92,8 @@ PHASE 1: Setup only, no feature code.
   and every rule below, copied in full. The agent instructions file for
   whatever tool is in use (CLAUDE.md, .cursorrules, copilot-instructions,
   etc.) says only "See AGENTS.md".
-- PROGRESS.md: current status, a task list (small tasks, one session each,
+- PROGRESS.md: current status (since 2026-12-19 tasks are tracked in Cairn,
+  project "Orbital AI Gym"; PROGRESS.md keeps status only), a task list (small tasks, one session each,
   clear done criteria, in dependency order), an Open Questions section, and
   next steps.
 - docs/decisions/: short numbered decision records (context, decision,

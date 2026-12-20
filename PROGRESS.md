@@ -1,13 +1,14 @@
 # PROGRESS
 
-## Status (2026-11-12)
+## Status (2026-12-19)
 
 Phase 1 merged (PR #1); repository public with branch protection. Phase 2
-in progress: A, B and C1 done. Four missions exist and are solved by scripted pilots;
+in progress: A, B and C done; the rest of the plan is in Cairn. Four missions
+exist and are solved by scripted pilots;
 a learned PPO policy lands the moon mission on the site 48/48 from the
 launch pad (`EXPERIMENTS.md`). `ToMars-v0` has no RL attempt yet. The
 quality gates are in place with a documented baseline of exceptions for
-pre-existing code (decision 0002); the burn-down tasks below remove them.
+pre-existing code (decision 0002); the Cairn burn-down tickets remove them.
 
 ## Task list (dependency order; one session each)
 
@@ -116,45 +117,17 @@ tests for new behaviour, PR merged, this file updated.
   success: the v0 touchdown speed sits over the 5 m/s limit) and
   `ppo-v1-legs-ft2` (rule curriculum: contact limits start 8 m/s loose and
   tighten as the probe clears 80%). Result of ft2's best checkpoint on the
-  full mission from the pad, 48 sites: .
+  full mission from the pad, 48 sites: on-site 94%, soft 96%, mean mission
+  return 3034; from the parking orbit, 32 sites: on-site 94%, crash 3%, median
+  miss 2.6 km.
   Entries in `EXPERIMENTS.md`. Depends on C1, A6.
 
-### D. Publishing
+### D onward: tracked in Cairn
 
-- [ ] **D1 Package for PyPI.** Namespaced ids (`orbital_gym/…`), version,
-  classifiers, `LICENSE`, a release workflow, the moon checkpoint as a
-  release asset. Done: `pip install orbital-gym` in a clean venv passes
-  the smoke test. Depends on B1.
-- [ ] **D2 Gymnasium third-party listing and Hub baselines.** PR to the
-  Gymnasium docs third-party page; SB3 baselines on the Hugging Face Hub;
-  a Colab for the easy rungs. Done: links in README. Depends on B3, D1.
-
-### E. Mars RL
-
-- [ ] **E1 Mars landing from orbit.** Train the moon recipe on
-  `MarsLandingFromOrbit-v0`. Done: logged run with a 48-site result.
-  Depends on B2.
-- [ ] **E2 Departure window and cruise.** Extend the curriculum to the
-  parking orbit before departure; the Lambert residual as the guidance
-  gauge. Done: logged run. Depends on E1.
-
-### F. Baseline burn-down (one session each; delete the matching entry)
-
-Each task: make the module pass `mypy --strict` (and the complexity limit
-where listed) and delete its entry from `pyproject.toml`.
-
-- [ ] F1 `orbital_gym/missions/to_orbit.py` (also `step`, `_substep`
-  complexity)
-- [ ] F2 `orbital_gym/rendering.py` (also `_orbit_path`, `_draw_hud`
-  complexity)
-- [ ] F3 `orbital_gym/missions/to_moon.py`, `to_mars.py`,
-  `orbit_and_return.py` and `orbital_gym/rl/landing.py`
-- [ ] F4 `orbital_gym/autopilots/*` (also the `__call__` methods and
-  `lambert` complexity; folds into A2)
-- [ ] F5 `scripts/fly_manual.py`, `fly_moon_policy.py`, `train_ppo.py`
-- [x] F6 `scripts/train_moon_rl.py` (done in A6)
-- [ ] F7 `tests/test_env.py`, `test_orbit_and_return.py`, `test_to_moon.py`,
-  `test_to_mars.py`
+The plan now lives in Cairn, project "Orbital AI Gym": milestones M1 Cleanup,
+M2 Split and redesign, M3 Viewer polish, M4 Browser play, M5 Launch, M6
+Research (tickets MIT-892..MIT-923, MIT-189, MIT-183). This file keeps
+status only.
 
 ## Open Questions
 
@@ -164,10 +137,12 @@ decision 0002; `uv.lock` kept; no publishing outside this repository
 without the owner; landing-legs defaults 5 m/s / 3 m/s / 15 deg / 5 s
 hold; background training runs allowed; tasks strictly in listed order.
 
+Decided 2026-12-19 (owner): one repo publishing two packages (`orbital-gym`,
+`orbital-gym-baselines`); environments never depend on solvers;
+composition-based OOP before the PyPI release; the public benchmark goes on
+Hugging Face; camera = Auto by default, with manual takeover and a key to
+return to the rocket; browser play wanted.
+
 1. The `edit` auto-commits on `master` came from a local tool; pushes of
    such commits are now rejected by branch protection. Point that tool at
    a branch or disable it for this repo.
-
-## Next steps
-
-1. C2 (fine-tune the lander under v1), then D1 onward in order.
