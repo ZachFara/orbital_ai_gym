@@ -14,6 +14,7 @@ import torch as th
 from stable_baselines3 import PPO
 
 import orbital_gym  # noqa: F401  (registers the ids)
+from orbital_gym.rl.wrappers import reference_recipe
 
 tag, ckpt = sys.argv[1], sys.argv[2]
 env_id = f"MoonLandingFromOrbit-{tag}"
@@ -40,11 +41,11 @@ def fly(env, seed, keep_every=0):
                    "relSpeed": float(info["rel_speed"]), "missKm": float(info["miss_km"])}
 
 
-nominal = gym.make(env_id, nominal=True)
+nominal = reference_recipe(gym.make(env_id, nominal=True))
 outcomes = [fly(nominal, s)[1] for s in range(8)]
 # varied states for the parity pairs: nominal plus noisy mid-descent starts
 pairs = []
-for env, seeds, k in ((nominal, [100, 101], 6), (gym.make(env_id, level=0.6), [200, 201, 202, 203], 3)):
+for env, seeds, k in ((nominal, [100, 101], 6), (reference_recipe(gym.make(env_id, level=0.6)), [200, 201, 202, 203], 3)):
     for s in seeds:
         pairs += fly(env, s, k)[0]
 pairs = pairs[:: -(-len(pairs) // 450)]  # keep the fixture small

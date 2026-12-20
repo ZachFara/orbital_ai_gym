@@ -198,8 +198,8 @@ launch through capture into the lunar parking orbit (site-independent), and
 a PPO policy flies the deorbit, the powered descent and the touchdown to a
 random site. The task lives in `orbital_gym/rl/landing.py` (expert
 state bank, curriculum from the last metres back to anywhere in orbit,
-moon-frame actions, zero-effort guidance channels, potential-based
-shaping); the trainer (`orbital_gym/rl/trainer.py`, driven by
+and, as wrappers in `orbital_gym/rl/wrappers.py`, moon-frame actions,
+zero-effort guidance channels and potential-based shaping); the trainer (`orbital_gym/rl/trainer.py`, driven by
 `scripts/train_moon_rl.py`, whose defaults are the reference recipe) logs every run to
 MLflow with a hypothesis, outcome and diagnosis (`python scripts/explog.py`
 prints the table; `EXPERIMENTS.md` mirrors it).
@@ -215,13 +215,16 @@ python scripts/fly_moon_policy.py models/my-run/best.zip --site 90 --video landi
 
 The hardest leg of a mission as its own registered task, from shipped
 expert state, so an RL course can start where the interesting part is.
-`MoonLandingFromOrbit-v0` is `MoonLandingEnv` frozen at the reference
-configuration (decision 0008); the knobs are the practice ones:
+`MoonLandingFromOrbit-v0` is the native task (decision 0012): the mission's
+observation (plus the window left), action and reward. The training aids are
+wrappers (`orbital_gym.rl.wrappers`; `reference_recipe(env)` is the recipe of
+the reference policy). The knobs are the practice ones:
 
 ```python
 env = gym.make("MoonLandingFromOrbit-v0")                 # the training distribution
 env = gym.make("MoonLandingFromOrbit-v0", level=0.2)      # start in the last kilometres
-env = gym.make("MoonLandingFromOrbit-v0", extra_obs=False) # no guidance channels: harder
+from orbital_gym.rl.wrappers import reference_recipe
+env = reference_recipe(gym.make("MoonLandingFromOrbit-v0"))  # shaped reward, guidance channels, body-frame actions
 env = gym.make("MoonLandingFromOrbit-v0", nominal=True)   # evaluation: parking-orbit entry
 obs, info = env.reset(options={"site_angle": 1.57})         # or pick the site
 ```

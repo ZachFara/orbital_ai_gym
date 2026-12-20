@@ -127,11 +127,11 @@ as in the golden autopilot rows. No port bug was found.
 `action_net.*`, float32) with a JSON header: source checkpoint and sha256, activation (tanh), action box and
 the VecNormalize observation stats if the run used them (neither shipped checkpoint does: `norm_obs=False`,
 only rewards were normalised). `src/policy` runs the deterministic action in float64: MLP, mean, clip to the
-box (SB3 does nothing else; the moon-frame adapter is already in `PracticeEnv`).
+box (SB3 does nothing else; the moon-frame adapter and the guidance channels are the `referenceRecipe` wrappers of `src/recipe.ts`; `PracticeEnv` is the native task).
 
 ```ts
 const policy = await loadPolicy("data/policy_moon_v0.bin.gz");
-const env = new PracticeEnv("MoonLandingFromOrbit-v0", { bank, nominal: true });
+const env = referenceRecipe(new PracticeEnv("MoonLandingFromOrbit-v0", { bank, nominal: true }));
 let { obs } = env.reset(seed);
 for (let r; !(r = env.step(policy.act(obs))).terminated && !r.truncated; ) obs = r.obs;
 ```

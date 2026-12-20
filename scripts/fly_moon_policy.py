@@ -26,45 +26,39 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from stable_baselines3 import PPO
 
-from orbital_gym.rl.landing import LANDING_ENVS, load_bank
+from orbital_gym.rl.landing import LANDING_ENVS
+from orbital_gym.rl.wrappers import reference_recipe
 
 
 def fly(
     model,
     site_deg: float,
-    extra_obs: bool,
-    throttle_map: str,
+    extra_obs: bool = True,
+    throttle_map: str = "exp",
     render: bool = False,
     video: str | None = None,
     every: int = 4,
     task: str = "moon",
 ):
-    env_cls = LANDING_ENVS[task]
-    bank = load_bank(env_cls.TASK.bank_path)
-    env = env_cls(
-        bank,
+    practice = LANDING_ENVS[task](
+        None,
         nominal=True,
         state_noise=0.0,
-        extra_obs=extra_obs,
-        throttle_map=throttle_map,
         render_mode="human" if render else ("rgb_array" if video else None),
     )
-    u = env.env
+    env = reference_recipe(practice, throttle_map=throttle_map, extra_obs=extra_obs)
+    u = practice.env
     frames = []
     # 1. the scripted prefix, from the pad, in the raw env
     u.reset(options={"site_angle": math.radians(site_deg)})
-    for i, a in enumerate(bank.prefix_actions):
+    for i, a in enumerate(practice.bank.prefix_actions):
         _, _, term, trunc, info = u.step(a)
         if video and i % (every * 8) == 0:
             frames.append(u.render())
         assert not (term or trunc), "prefix ended early"
     prefix_return = u.episode_return
-    # 2. hand over: the wrapper's bookkeeping, the policy's actions
-    env.start_ttl = bank.max_ttl
-    env._t, env._cap = 0, env.window
-    env._phi = env._potential()
-    env._dv0 = u.sim.vehicle.dv_used
-    obs = env._obs()
+    # 2. hand over: the policy flies the practice env (through the recipe) from here
+    obs, _ = env.reset(options={"handover": True})
     done, n = False, 0
     while not done:
         action, _ = model.predict(obs, deterministic=True)

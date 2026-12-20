@@ -4,6 +4,7 @@
 import { makeEnv, type Env, type OrbitalEnv } from "../env";
 import type { Info } from "../missions";
 import { PRACTICE_TASKS, PracticeEnv, parseBank } from "../practice";
+import { LanderActionFrame } from "../recipe";
 import { Renderer } from "../render/renderer";
 import { interpolate, sourceFromEnv } from "../render/source";
 import type { VehicleState } from "../simulation";
@@ -66,11 +67,12 @@ async function start(): Promise<void> {
   if (practice) {
     const url = assetUrl(bankUrls, `${BANKS[id]}.bin.gz`)!;
     const bank = await parseBank(await (await fetch(url)).arrayBuffer());
-    e = new PracticeEnv(id, { bank, nominal: true, extraObs: false });
+    const p = new PracticeEnv(id, { bank, nominal: true });
+    e = new LanderActionFrame(p, p); // body-frame actions (up, east) for the keys
   } else e = makeEnv(id);
   if (token !== loading) return;
   env = e;
-  inner = e instanceof PracticeEnv ? e.inner : (e as OrbitalEnv);
+  inner = e instanceof LanderActionFrame ? e.practice.inner : (e as OrbitalEnv);
   info = e.reset(0, replay && /Mo|Ma/.test(id) ? { siteAngle: replay.site } : undefined).info;
   demo = replay !== null && (q.has("demo") ? q.get("demo") !== "0" : touchDevice);
   prev = { ...inner.sim.vehicle };
@@ -89,7 +91,7 @@ function stepOnce(): void {
   prev = { ...inner.sim.vehicle, debris: inner.sim.vehicle.debris && { ...inner.sim.vehicle.debris } };
   let a: number[];
   if (demo && replay && stepNo < replay.actions.length / replay.dim) a = Array.from(replay.actions.subarray(stepNo * replay.dim, (stepNo + 1) * replay.dim));
-  else if (env instanceof PracticeEnv) a = [throttle > 0 ? throttle * 2 - 1 : -1, Math.cos(phi), Math.sin(phi)]; // hover-relative throttle
+  else if (env instanceof LanderActionFrame) a = [throttle > 0 ? throttle * 2 - 1 : -1, Math.cos(phi), Math.sin(phi)]; // hover-relative throttle
   else a = [throttle * 2 - 1, Math.cos(phi), Math.sin(phi)];
   stepNo++;
   info = env.step(a).info;

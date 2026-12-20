@@ -4,7 +4,9 @@ baselines (random, the scripted autopilot, a trained policy), one table.
 Episodes are fixed so numbers are comparable across commits (decision 0009):
 missions with a landing site fly an even grid of sites, the others a run of
 seeds; the practice ids fly their evaluation distribution (`nominal=True`,
-parking-orbit entry) over a 16-site grid. `python scripts/benchmark.py`
+parking-orbit entry) over a 16-site grid. Scores are native (decision 0012): the
+mission's own reward; a trained policy flies the recipe-wrapped env but is
+scored on `info["native_reward"]`. `python scripts/benchmark.py`
 reproduces the table in the README.
 """
 
@@ -20,6 +22,7 @@ import gymnasium as gym
 import numpy as np
 
 from .autopilots import Autopilot, MarsAutopilot, MoonAutopilot, ReturnAutopilot
+from .rl.wrappers import reference_recipe
 
 # the most capable scripted pilot per mission (the moon's orbit-first pilot
 # lands on the site; the direct-descent one is a frozen baseline for the
@@ -65,9 +68,12 @@ def protocol(env_id: str, episodes: int | None = None) -> list[Episode]:
     return [Episode(env_id, i, None) for i in range(episodes or 8)]
 
 
-def make_env(env_id: str, render_mode: str | None = None) -> gym.Env[Any, Any]:
+def make_env(env_id: str, render_mode: str | None = None, aids: bool = False) -> gym.Env[Any, Any]:
+    """`aids`: wrap a practice id in the reference recipe (a trained policy's
+    observations and actions); the benchmark still scores the native reward."""
     if env_id in PRACTICE_IDS:
-        return gym.make(env_id, nominal=True, render_mode=render_mode)
+        env = gym.make(env_id, nominal=True, render_mode=render_mode)
+        return reference_recipe(env) if aids else env
     return gym.make(env_id, render_mode=render_mode)
 
 
@@ -89,8 +95,8 @@ def random_policy(env: gym.Env[Any, Any], seed: int) -> Policy:
 
 def autopilot_policy(env: gym.Env[Any, Any], env_id: str) -> Policy:
     """The mission's scripted pilot; for a practice id, the task's orbit-first
-    expert started in its parking-orbit mode, its env-frame actions mapped
-    into the wrapper's body-frame action space."""
+    expert started in its parking-orbit mode (its env-frame actions are the
+    practice id's native ones)."""
     u: Any = env.unwrapped
     if env_id not in PRACTICE_IDS:
         pilot = PILOTS[env_id](u)
@@ -101,15 +107,11 @@ def autopilot_policy(env: gym.Env[Any, Any], env_id: str) -> Policy:
         act.pilot = pilot  # type: ignore[attr-defined]  # for tools that read pilot.mode
         return act
 
-    from .rl.landing import BankEntry
-
     expert = PILOTS[PRACTICE_MISSION[env_id]](u.env)
     expert.mode = "moon_orbit"  # the pilots' name for "holding the parking orbit"
 
     def act_from_orbit(obs: np.ndarray, info: dict[str, Any]) -> np.ndarray:
-        a_env = np.asarray(expert(info), dtype=np.float32)
-        out: np.ndarray = u.expert_action(BankEntry({}, 0, 0.0, expert.mode, act=a_env))
-        return out
+        return np.asarray(expert(info), dtype=np.float32)
 
     act_from_orbit.pilot = expert  # type: ignore[attr-defined]
     return act_from_orbit
@@ -180,7 +182,7 @@ def run_episode(
         recorder.capture(env, 0)
     while not done:
         obs, reward, terminated, truncated, info = env.step(policy(obs, info))
-        ret += float(reward)
+        ret += float(info.get("native_reward", reward))  # the native score, also under the aids
         steps += 1
         done = terminated or truncated
         if recorder is not None:
@@ -231,7 +233,7 @@ def run(
     t0 = time.time()
     for i, ep in enumerate(eps):
         recording = record is not None and i == 0
-        env = make_env(env_id, render_mode="rgb_array" if recording else None)
+        env = make_env(env_id, "rgb_array" if recording else None, aids=policy_name == "ppo")
         policy = make_policy(policy_name, env, env_id, ep.seed, models)
         if policy is None:
             env.close()
