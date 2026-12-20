@@ -17,6 +17,7 @@ from typing import Any
 import numpy as np
 
 from orbital_gym.benchmark import autopilot_policy, make_env
+from tests.parity import OBS_TOL, PLATFORM
 
 REPLAYS = Path(__file__).parent / "golden" / "replays"
 IDS = ("TwoStageToOrbit-v0", "OrbitAndReturn-v0", "ToMoon-v0", "ToMoon-v1", "ToMars-v0")
@@ -81,6 +82,10 @@ def dump(env_id: str, run: dict[str, Any]) -> None:
     REPLAYS.mkdir(parents=True, exist_ok=True)
     blob = json.dumps(data, separators=(",", ":")).encode()
     (REPLAYS / f"{env_id}.json.gz").write_bytes(gzip.compress(blob, 9, mtime=0))
+    # the platform lives beside the files, so regenerating values is the only thing that touches them
+    sidecar = REPLAYS / "platform.json"
+    known = json.loads(sidecar.read_text()) if sidecar.exists() else {}
+    sidecar.write_text(json.dumps({**known, env_id: PLATFORM}, indent=1, sort_keys=True) + "\n")
 
 
 def load(env_id: str) -> dict[str, Any]:
@@ -88,3 +93,14 @@ def load(env_id: str) -> dict[str, Any]:
     acts = np.frombuffer(base64.b64decode(data.pop("actions_f32_b64")), dtype="<f4")
     data["actions"] = acts.reshape(data["n_actions"], data["action_dim"])
     return data
+
+
+# Across platforms libm differs in the last bits and a 6000-step flight amplifies it (the TS bounds, web/README.md)
+LOOSE_TOL = {"rtol": 1e-5, "atol": 1e-4}
+
+
+def tolerance(env_id: str) -> dict[str, float]:
+    """Bit-exact-ish on the platform that made the replay, loose elsewhere."""
+    made_on = json.loads((REPLAYS / "platform.json").read_text()).get(env_id, "")
+    same = made_on.split("-numpy")[0] == PLATFORM.split("-numpy")[0]
+    return OBS_TOL if same else LOOSE_TOL

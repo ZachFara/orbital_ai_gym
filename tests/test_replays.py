@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from tests import replays
-from tests.parity import OBS_TOL, diff, report
+from tests.parity import diff, report
 
 
 @pytest.mark.parametrize(
@@ -21,7 +21,7 @@ def test_replay_matches_golden(env_id: str) -> None:
         {"return": gold["return"], "trace": gold["trace"]},
         {"return": run["return"], "trace": run["trace"]},
         "",
-        OBS_TOL,
+        replays.tolerance(env_id),
     )
     assert not changes, (
         f"{env_id} drifted from its replay ({len(changes)} differences):\n{report(changes)}\n"

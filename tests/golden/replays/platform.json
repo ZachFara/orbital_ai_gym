@@ -1,0 +1,7 @@
+{
+ "OrbitAndReturn-v0": "Darwin-arm64-numpy2.5.5",
+ "ToMars-v0": "Darwin-arm64-numpy2.5.5",
+ "ToMoon-v0": "Darwin-arm64-numpy2.5.5",
+ "ToMoon-v1": "Darwin-arm64-numpy2.5.5",
+ "TwoStageToOrbit-v0": "Darwin-arm64-numpy2.5.5"
+}
