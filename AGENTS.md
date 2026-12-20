@@ -33,6 +33,8 @@ tools/                  repository tooling run by `make check` (layout, commit-m
 web/                    TypeScript port of the environment (Vite, vitest); parity against tests/golden
 docs/decisions/         numbered decision records
 .github/                CI workflow, PR template
+hub/                    Hugging Face model cards (one folder per checkpoint; tools/hub_upload.py stages them)
+notebooks/              the Colab quickstart
 .scratch/               gitignored: the only place for throwaway scripts and notes
 DESIGN.md PROGRESS.md AGENTS.md EXPERIMENTS.md README.md
 ```

@@ -63,6 +63,14 @@ Every flag of `train_moon_rl.py` is a field of `orbital_gym_baselines.rl.trainer
 `--r-<field>`); the defaults are the recipe behind the reference result. Runs are logged to MLflow with a hypothesis, outcome
 and diagnosis (`python scripts/explog.py` prints the table); [EXPERIMENTS.md](../EXPERIMENTS.md) mirrors it.
 
+## Reference landers on the Hugging Face Hub
+
+Model cards for the two reference landers (v0 `ppo-zem-v15-polish`, v1 `ppo-v1-legs-ft2`) are in
+[`hub/`](../hub/). `load_lander(path_or_repo_id)` (`orbital_gym_baselines.rl.hub`) returns the SB3 model from a
+local `.zip`, a staged folder or a Hub repo id (`pip install "orbital-gym-baselines[train,hub]"`); fly it through
+`reference_recipe(env)`. `python tools/hub_upload.py` stages a lander's files and prints what it would upload;
+only `--push` (with a real `--repo-id`) uploads, and only the owner runs that.
+
 ## Benchmark and start states
 
 `orbital_gym_baselines.benchmark` is the protocol ([benchmark.md](benchmark.md)):
