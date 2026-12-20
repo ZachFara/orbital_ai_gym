@@ -19,6 +19,7 @@ ALLOWED_DIRS = (
     "hub/",
     "notebooks/",
     "web/",
+    "space/",
     ".github/",
 )
 

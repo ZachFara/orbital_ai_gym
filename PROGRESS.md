@@ -145,6 +145,11 @@ tests for new behaviour, PR merged, this file updated.
   and the C901 limit; all baseline exceptions in `pyproject.toml` are deleted (decision 0002).
   `OrbitalEnv` is generic over its mission, so `to_mars().mission` is a `MarsMission`.
 
+- [x] **MIT-915 Leaderboard built (not deployed).** Submission format and safety in
+  [docs/leaderboard.md](docs/leaderboard.md); evaluator and queue in `orbital_gym_baselines.leaderboard*`;
+  Gradio Space in `space/` with random, autopilot and the two reference PPO landers pre-seeded. Deploying
+  the Space awaits the owner.
+
 ### Prepared, awaiting the owner
 
 - [ ] **MIT-914 / MIT-917 prep (branch `feat/mit-914-hub-colab-prep`).** Model cards in `hub/`,

@@ -5,7 +5,7 @@ VULTURE ?= .venv/bin/vulture
 LINT_IMPORTS ?= .venv/bin/lint-imports
 PYTEST ?= .venv/bin/pytest
 
-SRC = packages scripts tests tools
+SRC = packages scripts tests tools space
 
 .PHONY: check parity wheels fmt setup hooks
 
