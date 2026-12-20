@@ -303,6 +303,19 @@ class MoonAutopilot(Pilot):
 
         return self._descend(info, prel, vrel, d)
 
+    @classmethod
+    def deorbit_phase_error(
+        cls, body: Any, prel: Any, sgn: float, t: float, site_angle: float
+    ) -> float:
+        """Signed phase error (rad, wrapped) to the deorbit burn: the site's
+        lead over the craft (in the orbit's sense `sgn`) minus `DEORBIT_LEAD`.
+        It shrinks as the craft closes on the site; the pilot burns while it is
+        in (-DEORBIT_WINDOW, 0], so 0 is the burn point and below -DEORBIT_WINDOW
+        the window has passed this orbit."""
+        site_world = body.angle(t) + site_angle
+        ahead = sgn * _wrap_pi(site_world - math.atan2(prel[1], prel[0]))  # +: site ahead
+        return _wrap_pi(ahead - cls.DEORBIT_LEAD)
+
     def _orbit_control(self, prel: np.ndarray, vrel: np.ndarray, d: float) -> np.ndarray:
         """Capture into, then hold, a low circular moon orbit.
 
@@ -337,10 +350,8 @@ class MoonAutopilot(Pilot):
 
         if self.mode == "moon_orbit":
             # deorbit when the site sits the right lead-angle ahead in the orbit
-            theta_v = math.atan2(prel[1], prel[0])
-            site_world = moon.angle(e.state.time) + self._site_angle
-            ahead = sgn * _wrap_pi(site_world - theta_v)  # +: site ahead of us
-            if -self.DEORBIT_WINDOW < _wrap_pi(ahead - self.DEORBIT_LEAD) <= 0.0:
+            err = self.deorbit_phase_error(moon, prel, sgn, e.state.time, self._site_angle)
+            if -self.DEORBIT_WINDOW < err <= 0.0:
                 self.mode = "deorbit"
             elif peri > 0.5 * self.PARK_ALT and ecc < 0.08:
                 # hold: only trim if the orbit has decayed (tide, sloppy capture)
