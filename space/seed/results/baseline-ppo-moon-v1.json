@@ -5,11 +5,11 @@
  "author": "orbital-gym",
  "licence": "mit",
  "source": "ppo-moon-v1",
- "evaluated_at": "2026-12-20T09:47:09Z",
+ "evaluated_at": "2026-12-20T09:53:03Z",
  "versions": {
   "orbital_gym": "1.0.0.dev0",
   "orbital_gym_baselines": "1.0.0.dev0",
-  "git_sha": "3850b9bce01104e49c1b519be3453a4ca2489f23",
+  "git_sha": "c493c1bcbe4b3777f355d3c0e08bb158a20ff60c",
   "protocol_version": 1,
   "protocol_sha256": "34aace71779deae4",
   "python": "3.12.12"
@@ -30,11 +30,12 @@
    "ret": 540.9953236332084,
    "dv_used": 9997.396999795354,
    "steps": 993.0,
-   "cpu_seconds": 2.8722812090000005,
+   "cpu_seconds": 3.064702000000004,
    "terminations": {
     "landed_moon_site": 16
    },
-   "error": ""
+   "error": "",
+   "protocol_sha256": "19afc4ba60855e41"
   }
  ]
 }

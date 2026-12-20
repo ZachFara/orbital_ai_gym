@@ -5,11 +5,11 @@
  "author": "orbital-gym",
  "licence": "mit",
  "source": "",
- "evaluated_at": "2026-12-20T09:46:18Z",
+ "evaluated_at": "2026-12-20T09:52:10Z",
  "versions": {
   "orbital_gym": "1.0.0.dev0",
   "orbital_gym_baselines": "1.0.0.dev0",
-  "git_sha": "3850b9bce01104e49c1b519be3453a4ca2489f23",
+  "git_sha": "c493c1bcbe4b3777f355d3c0e08bb158a20ff60c",
   "protocol_version": 1,
   "protocol_sha256": "34aace71779deae4",
   "python": "3.12.12"
@@ -24,11 +24,12 @@
    "ret": -100.36959910622222,
    "dv_used": 483.7198592115795,
    "steps": 39.25,
-   "cpu_seconds": 0.021894333000000016,
+   "cpu_seconds": 0.02072525,
    "terminations": {
     "crashed": 8
    },
-   "error": ""
+   "error": "",
+   "protocol_sha256": "601221ccbb04e47b"
   },
   {
    "env_id": "orbital_gym/OrbitAndReturn-v0",
@@ -38,11 +39,12 @@
    "ret": -100.36959910622222,
    "dv_used": 483.7198592115795,
    "steps": 39.25,
-   "cpu_seconds": 0.02568999999999999,
+   "cpu_seconds": 0.020113458,
    "terminations": {
     "crashed": 8
    },
-   "error": ""
+   "error": "",
+   "protocol_sha256": "54308a39e65d9dae"
   },
   {
    "env_id": "orbital_gym/ToMoon-v0",
@@ -52,11 +54,12 @@
    "ret": -100.37097411983953,
    "dv_used": 487.6036893711775,
    "steps": 39.375,
-   "cpu_seconds": 0.03489708300000002,
+   "cpu_seconds": 0.030026834000000002,
    "terminations": {
     "crashed": 8
    },
-   "error": ""
+   "error": "",
+   "protocol_sha256": "7eb40decdb4c2e00"
   },
   {
    "env_id": "orbital_gym/ToMars-v0",
@@ -66,11 +69,12 @@
    "ret": -100.62714400661113,
    "dv_used": 680.9542035380929,
    "steps": 66.5,
-   "cpu_seconds": 0.072660167,
+   "cpu_seconds": 0.067928125,
    "terminations": {
     "crashed": 8
    },
-   "error": ""
+   "error": "",
+   "protocol_sha256": "e2446a34bbec2aef"
   },
   {
    "env_id": "orbital_gym/ToMoon-v1",
@@ -80,11 +84,12 @@
    "ret": -100.36801655488054,
    "dv_used": 487.6036893711775,
    "steps": 39.375,
-   "cpu_seconds": 0.03538366700000001,
+   "cpu_seconds": 0.033683624999999995,
    "terminations": {
     "crashed": 8
    },
-   "error": ""
+   "error": "",
+   "protocol_sha256": "795106b1cacfa7af"
   },
   {
    "env_id": "orbital_gym/MoonLandingFromOrbit-v0",
@@ -94,13 +99,14 @@
    "ret": -142.78223803021515,
    "dv_used": 9552.470364543507,
    "steps": 710.6875,
-   "cpu_seconds": 1.821607083,
+   "cpu_seconds": 1.689439166,
    "terminations": {
     "escaped": 3,
     "crashed": 9,
     "window_limit": 4
    },
-   "error": ""
+   "error": "",
+   "protocol_sha256": "ead7467ee8949d56"
   },
   {
    "env_id": "orbital_gym/MarsLandingFromOrbit-v0",
@@ -110,13 +116,14 @@
    "ret": -158.21377764100285,
    "dv_used": 11166.533792383787,
    "steps": 2490.0625,
-   "cpu_seconds": 8.247996709,
+   "cpu_seconds": 8.004196499999999,
    "terminations": {
     "crashed": 9,
     "window_limit": 6,
     "escaped": 1
    },
-   "error": ""
+   "error": "",
+   "protocol_sha256": "b89ed5da12c78d58"
   },
   {
    "env_id": "orbital_gym/MoonLandingFromOrbit-v1",
@@ -126,13 +133,14 @@
    "ret": -142.77909344441082,
    "dv_used": 9546.181342078038,
    "steps": 710.6875,
-   "cpu_seconds": 1.936574084,
+   "cpu_seconds": 1.9642753749999997,
    "terminations": {
     "escaped": 3,
     "crashed": 9,
     "window_limit": 4
    },
-   "error": ""
+   "error": "",
+   "protocol_sha256": "19afc4ba60855e41"
   }
  ]
 }

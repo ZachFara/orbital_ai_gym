@@ -450,6 +450,9 @@ class EnvResult:
     cpu_seconds: float = 0.0
     terminations: dict[str, int] = field(default_factory=dict)
     error: str = ""
+    protocol_sha256: str = (
+        ""  # hash of the episodes flown; ranked only if it is the full protocol's
+    )
 
 
 class _CpuBudget(gym.Wrapper[Any, Any, Any, Any]):
@@ -498,6 +501,11 @@ def versions() -> dict[str, Any]:
     }
 
 
+def env_protocol_hash(env_id: str, episodes: int | None = None) -> str:
+    eps = [[e.seed, e.site] for e in protocol(env_id, episodes)]
+    return hashlib.sha256(json.dumps([env_id, eps]).encode()).hexdigest()[:16]
+
+
 def protocol_hash() -> str:
     eps = [[e.env_id, e.seed, e.site] for env_id in ENV_IDS for e in protocol(env_id)]
     return hashlib.sha256(json.dumps(eps).encode()).hexdigest()[:16]
@@ -537,7 +545,7 @@ def evaluate_env(
     row: Row = summarise(env_id, "", outs, used())
     return EnvResult(
         env_id, "ok", row.episodes, row.success, row.ret, row.dv_used, row.steps,
-        row.seconds, row.terminations,
+        row.seconds, row.terminations, "", env_protocol_hash(env_id, episodes),
     )  # fmt: skip
 
 
@@ -629,12 +637,17 @@ def load_records(results_dir: str) -> list[dict[str, Any]]:
 
 
 def leaderboard(records: list[dict[str, Any]], env_id: str) -> list[dict[str, Any]]:
-    """Rows of one env, best first: success, then mean return. Entries that
-    were over budget or errored are listed last with their status."""
+    """Rows of one env, best first: success, then mean return. Only runs of the
+    full protocol (episode set hash equal to `protocol(env_id)`'s) are ranked;
+    a shorter or different run is "partial", and with over-budget and errored
+    entries it is listed last, unranked."""
+    full = env_protocol_hash(env_id)
     rows = []
     for rec in records:
         for r in rec["results"]:
             if r["env_id"] == env_id:
+                if r["status"] == "ok" and r.get("protocol_sha256") != full:
+                    r = {**r, "status": "partial"}
                 rows.append({**r, "name": rec["name"], "author": rec["author"], "kind": rec["kind"],
                              "id": rec["id"], "versions": rec["versions"]})  # fmt: skip
     rows.sort(key=lambda r: (r["status"] != "ok", -r["success"], -r["ret"], r["dv_used"]))

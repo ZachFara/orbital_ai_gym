@@ -189,7 +189,7 @@ def test_queue_end_to_end(tmp_path: Path) -> None:
     assert q.work_once() is None  # idle
     rows = lb.leaderboard(lb.load_records(q.results), PRACTICE)
     assert [r["id"] for r in rows] == [job["id"]]
-    assert rows[0]["status"] == "ok" and rows[0]["episodes"] == 2
+    assert rows[0]["status"] == "partial" and rows[0]["episodes"] == 2  # not the full protocol
     assert rows[0]["versions"]["protocol_version"] == lb.PROTOCOL_VERSION
     # the queue survives a restart: a crashed "running" job is re-queued
     jobs = json.loads(Path(q.path).read_text())
@@ -284,3 +284,18 @@ def test_fetch_hub_pins_the_commit_and_checks_sizes(
     info.sha = None
     with pytest.raises(lb.SubmissionError, match="commit"):
         lq.fetch_hub("u/m", str(tmp_path))
+
+
+def test_only_full_protocol_runs_are_ranked(tmp_path: Path) -> None:
+    sub = lb.validate_submission(str(write_sub(tmp_path / "s", manifest())))
+    quick = lb.evaluate_submission(sub, episodes=1)
+    full = lb.evaluate_baseline("random", PRACTICE)
+    recs = [
+        lb.result_record("quick", "submission", "quick", "a", "mit", quick),
+        lb.result_record("full", "baseline", "full", "a", "mit", [full]),
+    ]
+    rows = lb.leaderboard(recs, PRACTICE)
+    assert [(r["id"], r["status"]) for r in rows] == [("full", "ok"), ("quick", "partial")]
+    # a forged episode count is not enough: the episode-set hash must be the protocol's
+    recs[0]["results"][0]["episodes"] = full.episodes
+    assert [r["status"] for r in lb.leaderboard(recs, PRACTICE)] == ["ok", "partial"]
