@@ -48,9 +48,8 @@ import numpy as np
 from gymnasium import spaces
 
 from ..guidance import Guidance
-from ..missions.to_mars import ToMarsEnv
-from ..missions.to_moon import ToMoonEnv
-from ..missions.to_orbit import TwoStageToOrbitEnv, _Fwd, _wrap_pi
+from ..kinematics import wrap_pi as _wrap_pi
+from ..registry import to_mars, to_moon
 from ..touchdown import TouchdownRules
 
 SNAP_SKIP = ("_renderer",)
@@ -62,21 +61,54 @@ MARS_BANK_PATH = "mars_v0_starts.npz"
 MOON_V1_BANK_PATH = "moon_v1_starts.npz"
 
 
+def _fields(env: Any) -> dict[str, tuple[Any, str]]:
+    """The start-state file's key names (the old private env fields) -> where
+    each lives now: (object, attribute). Temporary: MIT-898 replaces the file
+    format with `StartStates`."""
+    sim, v, m = env.sim, env.sim.vehicle, env.mission
+    f: dict[str, tuple[Any, str]] = {
+        "_rx": (v, "x"),
+        "_ry": (v, "y"),
+        "_vx": (v, "vx"),
+        "_vy": (v, "vy"),
+        "_theta": (v, "theta"),
+        "_stage": (v, "stage"),
+        "_fuel": (v, "fuel"),
+        "_mass": (v, "mass"),
+        "_dv_used": (v, "dv_used"),
+        "_throttle_actual": (v, "throttle"),
+        "_airborne": (v, "airborne"),
+        "_contact": (v, "contact"),
+        "_hold": (v, "hold"),
+        "_contact_phi": (v, "contact_phi"),
+        "_steps": (sim, "steps"),
+        "_time": (sim, "time"),
+        "_touchdown_limit": (sim, "touchdown_limit"),
+        "_episode_return": (env, "episode_return"),
+        "_terminal": (env, "termination"),
+        "_site_angle": (m, "site_angle"),
+        "_orbit_angle": (m.hold, "swept"),
+        "_transfer": (m.hold, "done"),
+        "_last_ang": (m.hold, "last_angle"),
+        "_last_site_d": (m, "last_site_d"),
+    }
+    return f
+
+
 def snapshot(env: Any) -> dict:
-    d = {}
-    fwd = {k: getattr(env, k) for k, v in vars(TwoStageToOrbitEnv).items() if isinstance(v, _Fwd)}
-    for k, v in {**env.__dict__, **fwd}.items():
-        if not k.startswith("_") or k in SNAP_SKIP:
-            continue
-        if k == "_debris":
-            v = None
-        d[k] = copy.deepcopy(v)
+    d = {k: copy.deepcopy(getattr(o, a)) for k, (o, a) in _fields(env).items()}
+    d["_debris"] = None
+    d["_target_theta"] = env.sim.vehicle.theta
+    d["_substeps"] = env.sim.substeps
+    d["_required_angle"] = env.mission.hold.required
     return d
 
 
 def restore(env: Any, snap: dict) -> None:
-    for k, v in copy.deepcopy(snap).items():
-        setattr(env, k, v)
+    env.sim.event = None  # a start state is mid-flight: nothing has ended it
+    for k, (o, a) in _fields(env).items():
+        if k in snap:
+            setattr(o, a, copy.deepcopy(snap[k]))
 
 
 @dataclass
@@ -246,7 +278,7 @@ class LandingTask:
 
 MOON_TASK = LandingTask(
     name="moon",
-    make_env=ToMoonEnv,
+    make_env=to_moon,
     max_steps=12_000,  # same horizon as the orbit-first expert flights
     bank_path=BANK_PATH,
     on_site="landed_moon_site",
@@ -264,7 +296,7 @@ MOON_TASK = LandingTask(
 MOON_V1_TASK = replace(
     MOON_TASK,
     name="moon-v1",
-    make_env=lambda **kw: ToMoonEnv(touchdown=TouchdownRules(), **kw),
+    make_env=lambda **kw: to_moon(touchdown=TouchdownRules(), **kw),
     bank_path=MOON_V1_BANK_PATH,
 )
 # The reward scales follow the body: d_scale 2.5 radii (orbit to the far
@@ -273,7 +305,7 @@ MOON_V1_TASK = replace(
 # and the site-offset cap again 0.8 site radii.
 MARS_TASK = LandingTask(
     name="mars",
-    make_env=ToMarsEnv,
+    make_env=to_mars,
     max_steps=20_000,  # the deorbit wait can be a whole 230 km orbit after a step-13.4k capture
     bank_path=MARS_BANK_PATH,
     on_site="landed_mars_site",
@@ -339,7 +371,7 @@ class LandingEnv(gym.Env):
         self.env = task.make_env(
             max_episode_steps=task.max_steps, hover_control=True, render_mode=render_mode
         )
-        self.body = self.env.target_body  # the landing target, on rails
+        self.body = self.env.mission.target_body  # the landing target, on rails
         self._rng = np.random.default_rng(seed)
         self.action_space = spaces.Box(-1.0, 1.0, (3,), np.float32)
         n = self.env.observation_space.shape[0] + 1 + (self.N_EXTRA if extra_obs else 0)
@@ -360,10 +392,10 @@ class LandingEnv(gym.Env):
         """Loosen the task's touchdown limits by `slack` m/s (vertical and
         horizontal) for training: a rule curriculum. No-op for a task
         without landing legs. The task's own rules are `TASK`'s env's."""
-        base = getattr(self.task.make_env(), "touchdown", None)
+        base = self.task.make_env().sim.touchdown
         if base is None:
             return
-        self.env.touchdown = replace(
+        self.env.sim.touchdown = replace(
             base,
             max_vertical=base.max_vertical + slack,
             max_horizontal=base.max_horizontal + slack,
@@ -421,41 +453,40 @@ class LandingEnv(gym.Env):
                 site = e.touch + self._rng.normal(0.0, sig)
             if self.state_noise > 0.0:
                 self._perturb(lam)
-        u.set_site_angle(_wrap_pi(site))
-        u._last_site_d = u.site_distance()
-        u._last_ang = math.atan2(u._ry, u._rx)
-        u._episode_return = 0.0
-        u._terminal = None
-        u._debris = None
-        u.trail = [(u._rx, u._ry)]
-        u._refresh_state()
+        u.mission.site_angle = _wrap_pi(site)
+        u.mission.last_site_d = u.mission.site_distance(u.sim)
+        u.mission.hold.last_angle = math.atan2(u.sim.vehicle.y, u.sim.vehicle.x)
+        u.episode_return = 0.0
+        u.termination = None
+        u.sim.debris = None
+        u.trail = [(u.sim.vehicle.x, u.sim.vehicle.y)]
+        u.refresh_state()
 
     def _perturb(self, lam: float) -> None:
         u = self.env
-        mx, my = self.body.position(u._time)
-        px, py = u._rx - mx, u._ry - my
+        mx, my = self.body.position(u.sim.time)
+        px, py = u.sim.vehicle.x - mx, u.sim.vehicle.y - my
         d = math.hypot(px, py)
         malt = d - self.body.radius
         sv = self.state_noise * (0.5 + 15.0 * lam)  # m/s
         sp = self.state_noise * (0.02 * malt + 5.0 + 500.0 * lam)  # m
-        u._vx += self._rng.normal(0.0, sv)
-        u._vy += self._rng.normal(0.0, sv)
+        u.sim.vehicle.vx += self._rng.normal(0.0, sv)
+        u.sim.vehicle.vy += self._rng.normal(0.0, sv)
         # radial: keep clear of the ground; tangential: slide along the surface
         dr = self._rng.normal(0.0, 0.3 * sp)
         dt = self._rng.normal(0.0, sp)
         new_alt = max(20.0, malt + dr)
         ang = math.atan2(py, px) + dt / d
         r_new = self.body.radius + new_alt
-        u._rx = mx + r_new * math.cos(ang)
-        u._ry = my + r_new * math.sin(ang)
-        u._theta += self._rng.normal(0.0, 0.05 + 0.2 * lam)
-        u._target_theta = u._theta
+        u.sim.vehicle.x = mx + r_new * math.cos(ang)
+        u.sim.vehicle.y = my + r_new * math.sin(ang)
+        u.sim.vehicle.theta += self._rng.normal(0.0, 0.05 + 0.2 * lam)
         # fuel: a little less or more than the expert had (never below 15%)
-        s = u.rocket.stages[u._stage]
-        f = u._fuel * (1.0 + self._rng.normal(0.0, 0.1 * lam))
+        s = u.sim.rocket.stages[u.sim.vehicle.stage]
+        f = u.sim.vehicle.fuel * (1.0 + self._rng.normal(0.0, 0.1 * lam))
         f = min(s.prop_mass, max(0.15 * s.prop_mass, f))
-        u._mass += f - u._fuel
-        u._fuel = f
+        u.sim.vehicle.mass += f - u.sim.vehicle.fuel
+        u.sim.vehicle.fuel = f
 
     # -- gym API ---------------------------------------------------------------
 
@@ -465,8 +496,9 @@ class LandingEnv(gym.Env):
         self._place()
         u = self.env
         if options and "site_angle" in options:
-            u.set_site_angle(float(options["site_angle"]))
-            u._last_site_d = u.site_distance()
+            u.mission.site_angle = float(options["site_angle"])
+            u.refresh_state()
+            u.mission.last_site_d = u.mission.site_distance(u.sim)
         self._t = 0
         # cap_mult * expert time-to-touchdown + slack; an orbit start with a
         # re-randomised site may need a full orbit (~1300 steps) of waiting
@@ -478,18 +510,20 @@ class LandingEnv(gym.Env):
             else min(self.window, int(self.cap_mult * self.start_ttl) + self.window_slack)
         )
         self._phi = self._potential()
-        self._dv0 = u._dv_used
+        self._dv0 = u.sim.vehicle.dv_used
         return self._obs(), self._info(u._info(), 0.0)
 
     def _guidance(self) -> Guidance:
         """The zero-effort landing instruments for the current state (one
         object serves both the observation channels and the potential)."""
-        return Guidance.from_state(self.env.target_body, self.env.state, self.env._site_angle)
+        return Guidance.from_state(
+            self.env.mission.target_body, self.env.state, self.env.mission.site_angle
+        )
 
     def _potential(self) -> float:
         u, rc = self.env, self.rc
         v = self._rel_speed()
-        phi = -rc.w_dist * u.site_distance() / rc.d_scale - rc.w_speed * v / rc.v_scale
+        phi = -rc.w_dist * u.mission.site_distance(u.sim) / rc.d_scale - rc.w_speed * v / rc.v_scale
         # asinh-shaped miss term; in orbit it is the stop-and-drop virtual
         # miss, which gives a continuous timing gradient while coasting toward
         # the right phase (v7-v10 held it constant there and the timing had to
@@ -498,12 +532,14 @@ class LandingEnv(gym.Env):
 
     def _rel_speed(self) -> float:
         u = self.env
-        return self.body.relative_speed(u._rx, u._ry, u._vx, u._vy, u._time)
+        return self.body.relative_speed(
+            u.sim.vehicle.x, u.sim.vehicle.y, u.sim.vehicle.vx, u.sim.vehicle.vy, u.sim.time
+        )
 
     def _body_frame(self):
         u = self.env
-        mx, my = self.body.position(u._time)
-        px, py = u._rx - mx, u._ry - my
+        mx, my = self.body.position(u.sim.time)
+        px, py = u.sim.vehicle.x - mx, u.sim.vehicle.y - my
         d = max(1.0, math.hypot(px, py))
         ux, uy = px / d, py / d
         return (ux, uy), (uy, -ux)  # up, east (matches the obs convention)
@@ -521,7 +557,7 @@ class LandingEnv(gym.Env):
         if self.throttle_map == "exp":
             return float(a0)
         u = self.env
-        hover = max(1e-4, u.hover_throttle())
+        hover = max(1e-4, u.sim.hover_throttle())
         t = hover * (1.0 + a0) if a0 <= 0.0 else hover + (1.0 - hover) * a0 * a0
         if t < 0.02 * hover:
             return -1.0  # engine-off deadzone
@@ -533,7 +569,7 @@ class LandingEnv(gym.Env):
         hold that state (call right after restore)."""
         a = np.asarray(entry.act, dtype=np.float64)
         u = self.env
-        hover = max(1e-4, u.hover_throttle())
+        hover = max(1e-4, u.sim.hover_throttle())
         thr = 0.0 if a[0] <= -0.98 else min(1.0, hover * math.exp(a[0] * u.HOVER_K))
         if self.throttle_map == "exp":
             a0 = a[0]
@@ -541,7 +577,7 @@ class LandingEnv(gym.Env):
             a0 = thr / hover - 1.0
         else:
             a0 = math.sqrt((thr - hover) / max(1e-6, 1.0 - hover))
-        pu_x, pu_y, pe_x, pe_y = u._local_frame()
+        pu_x, pu_y, pe_x, pe_y = u.sim.local_frame()
         wx, wy = a[1] * pu_x + a[2] * pe_x, a[1] * pu_y + a[2] * pe_y
         up, east = self._body_frame()
         return np.array(
@@ -555,12 +591,12 @@ class LandingEnv(gym.Env):
         up, east = self._body_frame()
         wx = a[1] * up[0] + a[2] * east[0]
         wy = a[1] * up[1] + a[2] * east[1]
-        pu, pe = self.env._local_frame()[0:2], self.env._local_frame()[2:4]
+        pu, pe = self.env.sim.local_frame()[0:2], self.env.sim.local_frame()[2:4]
         return np.array([a[0], wx * pu[0] + wy * pu[1], wx * pe[0] + wy * pe[1]], dtype=np.float32)
 
     def step(self, action):
         u, rc = self.env, self.rc
-        dv_before = u._dv_used
+        dv_before = u.sim.vehicle.dv_used
         _, native_r, terminated, truncated, info = u.step(self._env_action(action))
         self._t += 1
         term = info["termination"]
@@ -576,15 +612,15 @@ class LandingEnv(gym.Env):
         # (measured: +15 of the expert's 24 shaped return was loitering credit)
         reward = phi_new - self._phi
         self._phi = phi_new
-        reward -= rc.fuel * (u._dv_used - dv_before)
+        reward -= rc.fuel * (u.sim.vehicle.dv_used - dv_before)
         if (
             rc.hover_cost > 0.0
             and not done
-            and not getattr(u, "_contact", False)  # sitting on the legs is not hovering
-            and self.body.altitude(u._rx, u._ry, u._time) < rc.hover_alt
+            and not u.sim.vehicle.contact  # sitting on the legs is not hovering
+            and self.body.altitude(u.sim.vehicle.x, u.sim.vehicle.y, u.sim.time) < rc.hover_alt
         ):
             reward -= rc.hover_cost
-        miss = u.site_distance()
+        miss = u.mission.site_distance(u.sim)
         if term == self.task.on_site:
             reward += rc.on_site
         elif term in self.task.soft:
@@ -610,16 +646,16 @@ class LandingEnv(gym.Env):
     def _info(self, info: dict, native_r: float) -> dict:
         info = dict(info)
         info["native_reward"] = native_r
-        info["native_return"] = self.env._episode_return
+        info["native_return"] = self.env.episode_return
         info["start_ttl"] = self.start_ttl
         info["level"] = self.level
         info["on_site"] = info["termination"] == self.task.on_site
         info["success"] = bool(info["on_site"])
         info["soft"] = info["termination"] in self.task.soft
-        info["site_distance"] = self.env.site_distance()
+        info["site_distance"] = self.env.mission.site_distance(self.env.sim)
         info["miss_km"] = info["site_distance"] / 1000.0
         info["rel_speed"] = self._rel_speed()
-        info["dv_spent"] = self.env._dv_used - self._dv0
+        info["dv_spent"] = self.env.sim.vehicle.dv_used - self._dv0
         return info
 
     def render(self):

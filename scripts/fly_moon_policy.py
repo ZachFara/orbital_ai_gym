@@ -58,12 +58,12 @@ def fly(
         if video and i % (every * 8) == 0:
             frames.append(u.render())
         assert not (term or trunc), "prefix ended early"
-    prefix_return = u._episode_return
+    prefix_return = u.episode_return
     # 2. hand over: the wrapper's bookkeeping, the policy's actions
     env.start_ttl = bank.max_ttl
     env._t, env._cap = 0, env.window
     env._phi = env._potential()
-    env._dv0 = u._dv_used
+    env._dv0 = u.sim.vehicle.dv_used
     obs = env._obs()
     done, n = False, 0
     while not done:
@@ -86,7 +86,7 @@ def fly(
         rel=info["rel_speed"],
         miss_km=info["miss_km"],
         policy_steps=n,
-        native_total=u._episode_return,
+        native_total=u.episode_return,
         prefix_return=prefix_return,
         dv_used=info["dv_used"],
         dv_left=info["dv_remaining"],

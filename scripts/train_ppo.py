@@ -33,10 +33,9 @@ try:
 except ImportError:
     raise SystemExit("stable-baselines3 not installed; run: pip install -e '.[train]'") from None
 
-from orbital_gym.missions.orbit_and_return import OrbitAndReturnEnv
-from orbital_gym.missions.to_orbit import TwoStageToOrbitEnv
+from orbital_gym.registry import orbit_and_return, two_stage_to_orbit
 
-MISSIONS = {"orbit": TwoStageToOrbitEnv, "return": OrbitAndReturnEnv}
+MISSIONS = {"orbit": two_stage_to_orbit, "return": orbit_and_return}
 
 GAMMA = 0.999  # long horizon: the duration reward arrives late
 
@@ -53,7 +52,7 @@ def evaluate(model_path: str, episodes: int, device: str, mission: str) -> None:
         while not done:
             action, _ = model.predict(obs, deterministic=True)
             obs, _, terminated, truncated, info = env.step(action)
-            space_s += env.step_duration if info["in_space"] else 0.0
+            space_s += env.sim.step_duration if info["in_space"] else 0.0
             done = terminated or truncated
         returns.append(info["episode_return"])
         if mission == "return":

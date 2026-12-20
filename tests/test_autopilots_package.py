@@ -1,13 +1,13 @@
 """The pilots live in the package; the demo script only re-exports them."""
 
 from orbital_gym import autopilots
-from orbital_gym.missions.to_orbit import TwoStageToOrbitEnv
+from orbital_gym.registry import two_stage_to_orbit
 
 
 def test_package_exports_every_pilot() -> None:
     for name in autopilots.__all__:
         assert hasattr(autopilots, name)
-    env = TwoStageToOrbitEnv()
+    env = two_stage_to_orbit()
     env.reset()
     assert autopilots.Autopilot(env).mode == "ascend"
 

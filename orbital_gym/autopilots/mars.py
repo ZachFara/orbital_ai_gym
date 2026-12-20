@@ -9,8 +9,9 @@ import math
 
 import numpy as np
 
-from ..missions.to_mars import ToMarsEnv
-from ..missions.to_orbit import TWO_PI, _wrap_pi
+from ..env import OrbitalEnv
+from ..kinematics import TWO_PI
+from ..kinematics import wrap_pi as _wrap_pi
 from .base import LocalState
 from .lambert import lambert
 from .moon import MoonAutopilot
@@ -62,7 +63,7 @@ class MarsAutopilot(MoonAutopilot):
     REPLAN_EVERY = 600.0  # s between free-arrival-time re-plans
     LANDING_RESERVE = 900.0  # s kept before the time limit for the landing
 
-    def __init__(self, env: ToMarsEnv):
+    def __init__(self, env: OrbitalEnv):
         super().__init__(env, divert=False, orbit=False)
         self.v_inf_target = 0.0
         self.depart_dv = 0.0
@@ -82,7 +83,7 @@ class MarsAutopilot(MoonAutopilot):
         change first. Returns (gap, time to crossing) or None if the conic
         never reaches that radius."""
         e = self.env
-        mu, r2 = e.star.mu, e.target.orbit_radius
+        mu, r2 = e.mission.star.mu, e.mission.target.orbit_radius
         sp = math.hypot(vx, vy)
         if dv:
             vx, vy = vx * (1.0 + dv / sp), vy * (1.0 + dv / sp)
@@ -113,7 +114,7 @@ class MarsAutopilot(MoonAutopilot):
         t2 = ((mean_anom(nu2) - mean_anom(nu_now)) % TWO_PI) / n
         sgn = 1.0 if h >= 0.0 else -1.0
         theta_arr = math.atan2(y, x) + sgn * ((nu2 - nu_now) % TWO_PI)
-        return _wrap_pi(e.target_body.angle(t0 + t2) - theta_arr), t2
+        return _wrap_pi(e.mission.target_body.angle(t0 + t2) - theta_arr), t2
 
     def _departure_solution(self, r, v):
         """Cheapest departure available from the rocket's CURRENT position:
@@ -124,12 +125,17 @@ class MarsAutopilot(MoonAutopilot):
         burn point is allowed -- an off-prograde asymptote just costs a
         little more excess speed -- so the window is continuous instead of
         once per parking orbit."""
-        e, p = self.env, self.env.planet
+        e, p = self.env, self.env.sim.planet
         rn = float(np.linalg.norm(r))
         theta_r = math.atan2(r[1], r[0])
-        v_h = math.sqrt(e.star.mu / e.home_r)
+        v_h = math.sqrt(e.mission.star.mu / e.mission.home_r)
         v_inf_min = v_h * (
-            math.sqrt(2.0 * e.target.orbit_radius / (e.home_r + e.target.orbit_radius)) - 1.0
+            math.sqrt(
+                2.0
+                * e.mission.target.orbit_radius
+                / (e.mission.home_r + e.mission.target.orbit_radius)
+            )
+            - 1.0
         )
         best = None
         for k in range(60):
@@ -138,14 +144,14 @@ class MarsAutopilot(MoonAutopilot):
             nu_inf = math.acos(-1.0 / e_h)
             psi = theta_r + nu_inf  # CCW orbit: asymptote direction
             a_h = p.mu / (v_inf * v_inf)
-            cosh_H = (1.0 + e.planet_soi / a_h) / e_h
+            cosh_H = (1.0 + e.sim.planet_soi / a_h) / e_h
             H = math.acosh(max(1.0, cosh_H))
             t_exit = (e_h * math.sinh(H) - H) / math.sqrt(p.mu / a_h**3)
             t_dep = e.state.time + t_exit
-            hx, hy = e.home_rails.position(t_dep)
-            hvx, hvy = e.home_rails.velocity(t_dep)
-            x = hx + e.planet_soi * math.cos(psi)
-            y = hy + e.planet_soi * math.sin(psi)
+            hx, hy = e.mission.home_rails.position(t_dep)
+            hvx, hvy = e.mission.home_rails.velocity(t_dep)
+            x = hx + e.sim.planet_soi * math.cos(psi)
+            y = hy + e.sim.planet_soi * math.sin(psi)
             res = self._gap_from_state(
                 x, y, hvx + v_inf * math.cos(psi), hvy + v_inf * math.sin(psi), t_dep
             )
@@ -165,15 +171,17 @@ class MarsAutopilot(MoonAutopilot):
         heliocentric state (default: the rocket's, now). Returns
         (t_arrival, dv_magnitude) or None."""
         e = self.env
-        x, y, vx, vy = e.rocket_helio() if state is None else state
+        x, y, vx, vy = e.mission.rocket_helio(e.sim) if state is None else state
         now = e.state.time if now is None else now
-        t_max = e.max_episode_steps * e.step_duration - self.LANDING_RESERVE
+        t_max = e.mission.max_episode_steps * e.sim.step_duration - self.LANDING_RESERVE
         if t_max - now < 600.0:
             return None
         best = None
         for k in range(48):
             t_arr = now + 600.0 + (t_max - now - 600.0) * k / 47.0
-            sol = lambert(e.star.mu, (x, y), e.target_body.rails.position(t_arr), t_arr - now)
+            sol = lambert(
+                e.mission.star.mu, (x, y), e.mission.target_body.rails.position(t_arr), t_arr - now
+            )
             if sol is None:
                 continue
             mag = math.hypot(sol[0][0] - vx, sol[0][1] - vy)
@@ -187,8 +195,8 @@ class MarsAutopilot(MoonAutopilot):
         e = self.env
         ax = ay = 0.0
         for (bx, by), mu in (
-            (e.sun_body.position(t), e.star.mu),
-            (e.target_body.position(t), e.target.mu),
+            (e.mission.sun_body.position(t), e.mission.star.mu),
+            (e.mission.target_body.position(t), e.mission.target.mu),
         ):
             dx, dy = bx - rx, by - ry
             r2 = dx * dx + dy * dy
@@ -202,7 +210,7 @@ class MarsAutopilot(MoonAutopilot):
     def _propagate(self, rx, ry, vx, vy, t, horizon: float, dt: float = 2.0):
         """Coast in the planet frame under planet gravity + tides until
         `horizon` seconds pass or the rocket is 3 planet-SOI out."""
-        mu, lim = self.env.planet.mu, 3.0 * self.env.planet_soi
+        mu, lim = self.env.sim.planet.mu, 3.0 * self.env.sim.planet_soi
         n = int(horizon / dt)
         for _ in range(n):
             r2 = rx * rx + ry * ry
@@ -232,8 +240,8 @@ class MarsAutopilot(MoonAutopilot):
             dv = 650.0 + 750.0 * k / 9.0
             vx0, vy0 = v[0] + dv * vhat[0], v[1] + dv * vhat[1]
             rx, ry, vx, vy, t = self._propagate(r[0], r[1], vx0, vy0, e.state.time, 6_000.0)
-            hx, hy = e.home_rails.position(t)
-            hvx, hvy = e.home_rails.velocity(t)
+            hx, hy = e.mission.home_rails.position(t)
+            hvx, hvy = e.mission.home_rails.velocity(t)
             plan = self._plan_arrival((rx + hx, ry + hy, vx + hvx, vy + hvy), t)
             if plan is None:
                 continue
@@ -248,30 +256,30 @@ class MarsAutopilot(MoonAutopilot):
         Lambert transfer would arrive with (two-pass: solve to the centre,
         read the arrival velocity, offset, re-solve on the caller's side)."""
         e = self.env
-        mx, my = e.target_body.rails.position(t_arr)
+        mx, my = e.mission.target_body.rails.position(t_arr)
         return mx + self._aim_offset[0], my + self._aim_offset[1]
 
     def _update_aim_offset(self, t_arr: float):
         e = self.env
-        x, y, _vx, _vy = e.rocket_helio()
+        x, y, _vx, _vy = e.mission.rocket_helio(e.sim)
         t_go = t_arr - e.state.time
-        sol = lambert(e.star.mu, (x, y), e.target_body.rails.position(t_arr), t_go)
+        sol = lambert(e.mission.star.mu, (x, y), e.mission.target_body.rails.position(t_arr), t_go)
         if sol is None:
             return
-        a = e.target_body.angle(t_arr)
-        sp = e.target_w * e.target.orbit_radius
+        a = e.mission.target_body.angle(t_arr)
+        sp = e.mission.target_body.rails.rate * e.mission.target.orbit_radius
         mvx, mvy = -sp * math.sin(a), sp * math.cos(a)
         wx, wy = sol[1][0] - mvx, sol[1][1] - mvy  # target-relative arrival velocity
         v_inf = max(50.0, math.hypot(wx, wy))
-        rp = e.target.radius + self.AIM_PERI
-        b = rp * math.sqrt(1.0 + 2.0 * e.target.mu / (rp * v_inf * v_inf))
+        rp = e.mission.target.radius + self.AIM_PERI
+        b = rp * math.sqrt(1.0 + 2.0 * e.mission.target.mu / (rp * v_inf * v_inf))
         # offset perpendicular to the approach, on the side that makes the
         # flyby counter-clockwise about the target (the pilot's descent sense)
         ux, uy = wx / v_inf, wy / v_inf
         self._aim_offset = (b * uy, -b * ux)
 
     def _cruise_gap(self, dv: float = 0.0):
-        x, y, vx, vy = self.env.rocket_helio()
+        x, y, vx, vy = self.env.mission.rocket_helio(self.env.sim)
         return self._gap_from_state(x, y, vx, vy, self.env.state.time, dv)
 
     # -- the mode machine -------------------------------------------------------
@@ -311,7 +319,7 @@ class MarsAutopilot(MoonAutopilot):
         d = float(np.linalg.norm(prel))
 
         if self.mode == "cruise":
-            if d < 3.0 * env.mars_soi:
+            if d < 3.0 * env.mission.target_body.soi:
                 self.mode = "capture"
             else:
                 return self._cruise(s, prel, vrel)
@@ -319,7 +327,7 @@ class MarsAutopilot(MoonAutopilot):
         if self.mode in ("capture", "moon_orbit", "deorbit", "pdescend"):
             if self.mode == "capture":
                 peri, _, energy, ecc = self._body_elements()
-                malt = d - env.target.radius
+                malt = d - env.mission.target.radius
                 # the moon pilot waits to drop below CAPTURE_ALT; if the aim was
                 # off and the periapsis is higher, insert anyway once receding
                 if energy >= 0.0 and malt > self.CAPTURE_ALT and float(prel @ vrel) > 0.0:
@@ -330,7 +338,7 @@ class MarsAutopilot(MoonAutopilot):
             return self._orbit_control(prel, vrel, d)
 
         if self.mode == "brake":
-            malt = d - env.target.radius
+            malt = d - env.mission.target.radius
             speed = float(np.linalg.norm(vrel))
             div = self._divert(prel, vrel, d)
             if div is not None:
@@ -346,7 +354,7 @@ class MarsAutopilot(MoonAutopilot):
         """Coast on the heliocentric conic with Lambert midcourse corrections
         toward the aim point at the planned arrival time."""
         env = self.env
-        clear = s.rn > 2.5 * env.planet_soi
+        clear = s.rn > 2.5 * env.sim.planet_soi
         if clear and env.state.time - self._last_plan > self.REPLAN_EVERY:
             # Re-plan, but only switch arrival time when it pays: the
             # free-time scan hops between minima and each hop costs a
@@ -355,9 +363,9 @@ class MarsAutopilot(MoonAutopilot):
             plan = self._plan_arrival()
             cur = None
             if self.t_arrival > env.state.time + 300.0:
-                x, y, vx, vy = env.rocket_helio()
+                x, y, vx, vy = env.mission.rocket_helio(env.sim)
                 sol = lambert(
-                    env.star.mu,
+                    env.mission.star.mu,
                     (x, y),
                     self._aim_point(self.t_arrival),
                     self.t_arrival - env.state.time,
@@ -375,8 +383,8 @@ class MarsAutopilot(MoonAutopilot):
             self._cruise_dv0 = env.state.dv_used
         self._mcc_spent = env.state.dv_used - self._cruise_dv0  # actual, not commanded
         if clear and t_go > 300.0 and self._mcc_spent < self.MCC_BUDGET:
-            x, y, vx, vy = env.rocket_helio()
-            sol = lambert(env.star.mu, (x, y), self._aim_point(self.t_arrival), t_go)
+            x, y, vx, vy = env.mission.rocket_helio(env.sim)
+            sol = lambert(env.mission.star.mu, (x, y), self._aim_point(self.t_arrival), t_go)
             if sol is not None:
                 dvx, dvy = sol[0][0] - vx, sol[0][1] - vy
                 mag = math.hypot(dvx, dvy)
@@ -384,7 +392,7 @@ class MarsAutopilot(MoonAutopilot):
                     a_av = self._accel_now()
                     return self._act_world(
                         math.atan2(dvy, dvx),
-                        min(1.0, mag / (a_av * env.step_duration)),
+                        min(1.0, mag / (a_av * env.sim.step_duration)),
                         gate=0.3,
                     )
         return self._act_world(math.atan2(-vrel[1], -vrel[0]), 0.0)

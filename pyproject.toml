@@ -71,7 +71,6 @@ mccabe.max-complexity = 12
 "orbital_gym/rl/landing.py" = ["SLF001"]  # MIT-899
 "orbital_gym/rl/trainer.py" = ["SLF001"]  # MIT-899
 "scripts/fly_moon_policy.py" = ["SLF001"]  # MIT-899
-"scripts/autopilot_demo.py" = ["SLF001"]  # MIT-897
 
 [tool.mypy]
 python_version = "3.10"
@@ -88,9 +87,6 @@ exclude = ["^\\.venv/", "^\\.scratch/", "^cache/", "^models/", "^mlruns/"]
 [[tool.mypy.overrides]]
 module = [
     "orbital_gym.rendering",
-    "orbital_gym.missions.orbit_and_return",
-    "orbital_gym.missions.to_moon",
-    "orbital_gym.missions.to_mars",
     "orbital_gym.rl.landing",
     "orbital_gym.autopilots.*",
     "scripts.autopilot_demo",
@@ -128,13 +124,20 @@ forbidden_modules = ["orbital_gym.missions", "orbital_gym.rendering", "orbital_g
 name = "missions do not import the layers above them"
 type = "forbidden"
 source_modules = ["orbital_gym.missions"]
-forbidden_modules = ["orbital_gym.rl", "orbital_gym.autopilots"]
+forbidden_modules = ["orbital_gym.rl", "orbital_gym.autopilots", "orbital_gym.env", "orbital_gym.registry", "orbital_gym.rendering"]
+
+[[tool.importlinter.contracts]]
+name = "env does not import the registry (rendering only lazily, inside render)"
+type = "forbidden"
+source_modules = ["orbital_gym.env"]
+forbidden_modules = ["orbital_gym.registry", "orbital_gym.rl", "orbital_gym.autopilots"]
+allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]
 name = "rendering is a view: duck-typed on the env, imports no mission"
 type = "forbidden"
 source_modules = ["orbital_gym.rendering", "orbital_gym.vehicle_art"]
-forbidden_modules = ["orbital_gym.missions", "orbital_gym.rl", "orbital_gym.autopilots"]
+forbidden_modules = ["orbital_gym.missions", "orbital_gym.env", "orbital_gym.registry", "orbital_gym.rl", "orbital_gym.autopilots"]
 
 [[tool.importlinter.contracts]]
 name = "the package never imports scripts or tests"

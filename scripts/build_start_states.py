@@ -49,7 +49,7 @@ def build_bank(
     sites = np.linspace(-math.pi, math.pi, n_sites, endpoint=False)
     for k, site in enumerate(sites):
         env = task.make_env(max_episode_steps=task.max_steps, hover_control=True)
-        body = env.target_body
+        body = env.mission.target_body
         _, info = env.reset(options={"site_angle": float(site)})
         pilot = PILOTS[mission_id](env)
         snaps: list[Any] = []

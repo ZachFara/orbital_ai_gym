@@ -16,10 +16,11 @@ from typing import Any
 
 import numpy as np
 
-from ..missions.to_orbit import TwoStageToOrbitEnv, _wrap_pi
+from ..env import OrbitalEnv
+from ..kinematics import wrap_pi as _wrap_pi
 
 
-def throttle_action(env: TwoStageToOrbitEnv, throttle: float) -> float:
+def throttle_action(env: OrbitalEnv, throttle: float) -> float:
     """Map a desired throttle to the a[0] the env expects. With hover_control
     the action is hover-relative (throttle = hover * exp(a[0]*K)), so invert
     that; otherwise it is the plain [0,1] -> [-1,1]. Shared by every autopilot."""
@@ -52,7 +53,7 @@ class LocalState:
 class Pilot:
     """Base class for the scripted pilots."""
 
-    def __init__(self, env: TwoStageToOrbitEnv):
+    def __init__(self, env: OrbitalEnv):
         self.env = env
         self.mode = "ascend"
 
@@ -62,7 +63,7 @@ class Pilot:
     # -- reading the state ----------------------------------------------------------
 
     def _local(self, info: dict[str, Any]) -> LocalState:
-        st, p = self.env.state, self.env.planet
+        st, p = self.env.state, self.env.sim.planet
         r = np.array([st.x, st.y])
         v = np.array([st.vx, st.vy])
         rn = float(np.linalg.norm(r))
@@ -87,7 +88,7 @@ class Pilot:
 
     def _accel_avail(self, info: dict[str, Any]) -> float:
         """Thrust acceleration available at the mass reported in info."""
-        return self.env.rocket.stages[self.env.state.stage].thrust / info["mass"]
+        return self.env.sim.rocket.stages[self.env.state.stage].thrust / info["mass"]
 
     def _accel_now(self) -> float:
         """Thrust acceleration available at the env's current mass."""
@@ -113,7 +114,7 @@ class Pilot:
                 [throttle_action(e, throttle), wx * ux + wy * uy, wx * tx + wy * ty],
                 dtype=np.float32,
             )
-        turn = np.clip(err / (e.rocket.max_turn_rate * e.step_duration), -1.0, 1.0)
+        turn = np.clip(err / (e.sim.rocket.max_turn_rate * e.sim.step_duration), -1.0, 1.0)
         return np.array([throttle_action(e, throttle), turn], dtype=np.float32)
 
     def _act_elev(

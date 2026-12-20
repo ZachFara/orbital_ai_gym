@@ -59,7 +59,13 @@ def test_nominal_episodes_start_at_parking_orbit_entry(env_id: str) -> None:
     assert info["periapsis"] > 0.0 and info["orbit"]  # bound and clear of the surface
     # body-relative numbers are the ones the wrapper reports
     assert info["rel_speed"] == pytest.approx(
-        u.body.relative_speed(u.env._rx, u.env._ry, u.env._vx, u.env._vy, u.env._time)
+        u.body.relative_speed(
+            u.env.sim.vehicle.x,
+            u.env.sim.vehicle.y,
+            u.env.sim.vehicle.vx,
+            u.env.sim.vehicle.vy,
+            u.env.sim.time,
+        )
     )
     assert info["site_distance"] > 0.0
     _, reward, terminated, truncated, _ = env.step(np.zeros(3, np.float32))
