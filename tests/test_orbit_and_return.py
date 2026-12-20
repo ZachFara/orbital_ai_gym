@@ -13,7 +13,7 @@ IDLE = np.array([-1.0, 0.0, 0.0], dtype=np.float32)  # throttle 0, hold attitude
 SPIN = np.array([-1.0, 0.0, 1.0], dtype=np.float32)  # throttle 0, point at horizon
 
 
-def make_returning(env: Any, rx, ry, vx, vy):
+def make_returning(env: Any, rx: float, ry: float, vx: float, vy: float) -> None:
     """Put the env straight into the return phase at the given state."""
     env.reset()
     teleport(env, rx, ry, vx, vy)
@@ -23,11 +23,11 @@ def make_returning(env: Any, rx, ry, vx, vy):
     env.mission.last_pad_d = env.mission.pad_distance(env.sim)
 
 
-def test_gymnasium_api_conformance():
+def test_gymnasium_api_conformance() -> None:
     check_env(orbit_and_return(), skip_render_check=True)
 
 
-def test_registered_id_and_obs_shape():
+def test_registered_id_and_obs_shape() -> None:
     env = gym.make("orbital_gym/OrbitAndReturn-v0", planet="easy")
     obs, info = env.reset()
     assert obs.shape == (12,)
@@ -39,7 +39,7 @@ def test_registered_id_and_obs_shape():
     env.close()
 
 
-def test_return_mission_inherits_turn_penalty():
+def test_return_mission_inherits_turn_penalty() -> None:
     env = orbit_and_return()
     env.reset()
     total = 0.0
@@ -49,7 +49,7 @@ def test_return_mission_inherits_turn_penalty():
     assert total == pytest.approx(-5.0 * env.mission.turn_penalty * env.sim.step_duration, rel=1e-6)
 
 
-def test_orbit_hold_progress_is_circularity_weighted():
+def test_orbit_hold_progress_is_circularity_weighted() -> None:
     env = orbit_and_return()
     env.reset()
     p = env.sim.planet
@@ -80,7 +80,7 @@ def test_orbit_hold_progress_is_circularity_weighted():
     assert progress_e < progress_c
 
 
-def test_orbit_hold_progress_requires_stable_orbit():
+def test_orbit_hold_progress_requires_stable_orbit() -> None:
     env = orbit_and_return()
     env.reset()
     p = env.sim.planet
@@ -94,13 +94,14 @@ def test_orbit_hold_progress_requires_stable_orbit():
     assert info["orbit_progress"] == pytest.approx(0.0, abs=1e-12)
 
 
-def test_hold_reward_sums_to_orbit_reward_then_phase_switches():
+def test_hold_reward_sums_to_orbit_reward_then_phase_switches() -> None:
     env = orbit_and_return()
     env.reset()
     p = env.sim.planet
     alt = 150_000.0
     teleport(env, 0.0, p.radius + alt, p.circular_velocity(alt), 0.0)
-    total, info = 0.0, None
+    total = 0.0
+    info: dict[str, Any] = {}
     for _ in range(2 * env.mission.max_episode_steps):
         _, r, terminated, truncated, info = env.step(IDLE)
         total += r
@@ -116,7 +117,7 @@ def test_hold_reward_sums_to_orbit_reward_then_phase_switches():
     assert info["time"] == pytest.approx(half_period, rel=0.05)
 
 
-def test_descent_shaping_telescopes_and_cannot_be_farmed():
+def test_descent_shaping_telescopes_and_cannot_be_farmed() -> None:
     env = orbit_and_return()
     p = env.sim.planet
     alt = 200_000.0
@@ -134,12 +135,13 @@ def test_descent_shaping_telescopes_and_cannot_be_farmed():
     assert total == pytest.approx(expected, abs=1e-6)
 
 
-def test_landing_on_pad_bonus_and_relabel():
+def test_landing_on_pad_bonus_and_relabel() -> None:
     # generous crash_speed so an unpowered drop still counts as a landing
     env = orbit_and_return(crash_speed=100.0)
     p = env.sim.planet
     make_returning(env, 0.0, p.radius + 150.0, 0.0, -1.0)
-    total, info = 0.0, None
+    total = 0.0
+    info: dict[str, Any] = {}
     for _ in range(30):
         _, r, terminated, *_, info = env.step(IDLE)
         total += r
@@ -150,13 +152,13 @@ def test_landing_on_pad_bonus_and_relabel():
     assert total == pytest.approx(env.mission.land_bonus, rel=0.01)
 
 
-def test_landing_far_from_pad_gets_no_bonus():
+def test_landing_far_from_pad_gets_no_bonus() -> None:
     env = orbit_and_return(crash_speed=100.0)
     p = env.sim.planet
     ang = math.pi / 2.0 - 200_000.0 / p.radius  # 200 km east of the pad
     r = p.radius + 150.0
     make_returning(env, r * math.cos(ang), r * math.sin(ang), 0.0, 0.0)
-    info = None
+    info: dict[str, Any] = {}
     for _ in range(30):
         _, _reward, terminated, *_, info = env.step(IDLE)
         if terminated:
@@ -165,11 +167,12 @@ def test_landing_far_from_pad_gets_no_bonus():
     assert info["pad_downrange"] == pytest.approx(200_000.0, rel=0.01)
 
 
-def test_crash_penalty_applies_in_return_phase():
+def test_crash_penalty_applies_in_return_phase() -> None:
     env = orbit_and_return()
     p = env.sim.planet
     make_returning(env, 0.0, p.radius + 3_000.0, 0.0, -200.0)
-    total, info = 0.0, None
+    total = 0.0
+    info: dict[str, Any] = {}
     for _ in range(60):
         _, r, terminated, *_, info = env.step(IDLE)
         total += r
@@ -179,7 +182,7 @@ def test_crash_penalty_applies_in_return_phase():
     assert total < -0.9 * env.mission.crash_penalty
 
 
-def test_return_autopilot_lands_on_the_pad():
+def test_return_autopilot_lands_on_the_pad() -> None:
     from scripts.autopilot_demo import ReturnAutopilot, fly
 
     env = orbit_and_return()

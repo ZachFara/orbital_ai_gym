@@ -38,9 +38,8 @@ packages = []
 # ---------------------------------------------------------------------------
 # Quality gates. `make check` runs every tool below; pre-commit and CI run
 # `make check`. Rules may be tightened, never loosened, without a decision
-# record (docs/decisions/0002). The per-file lists are the BASELINE for code
-# that predates the gates; PROGRESS.md carries one burn-down task per entry
-# and an entry is deleted the moment its file passes.
+# record (docs/decisions/0002). The baseline lists are gone: every module is
+# held to the full bar, and nothing is added without a new decision record.
 # ---------------------------------------------------------------------------
 
 [tool.pytest.ini_options]
@@ -63,10 +62,6 @@ ignore = [
 mccabe.max-complexity = 12
 
 [tool.ruff.lint.per-file-ignores]
-# baseline: functions above the complexity limit when the gate was added
-"packages/orbital-gym/src/orbital_gym/rendering.py" = ["C901"]
-"packages/orbital-gym-baselines/src/orbital_gym_baselines/autopilots/*.py" = ["C901"]
-"scripts/fly_manual.py" = ["C901"]
 # SLF001 (decision 0011 section 8): the renderer and pilots read env.state, never env._x.
 # tests may inspect the unit they test; the rest are temporary and each is removed by its ticket
 "tests/**" = ["SLF001"]
@@ -79,26 +74,6 @@ explicit_package_bases = true
 mypy_path = ["packages/orbital-gym/src", "packages/orbital-gym-baselines/src", "."]
 ignore_missing_imports = true
 exclude = ["^\\.venv/", "^packages/[^/]+/build/", "^\\.scratch/", "^cache/", "^models/", "^mlruns/"]
-
-# baseline: modules written before the type gate are not type-checked until
-# the PROGRESS.md burn-down task that removes their entry (decision 0002).
-# Everything else, including every new module, is checked with --strict.
-[[tool.mypy.overrides]]
-module = [
-    "orbital_gym.rendering",
-    "orbital_gym.practice",
-    "orbital_gym_baselines.starts",
-    "orbital_gym_baselines.autopilots.*",
-    "scripts.autopilot_demo",
-    "scripts.fly_manual",
-    "scripts.fly_moon_policy",
-    "scripts.train_ppo",
-    "tests.test_env",
-    "tests.test_orbit_and_return",
-    "tests.test_to_moon",
-    "tests.test_to_mars",
-]
-ignore_errors = true
 
 [tool.vulture]
 min_confidence = 80

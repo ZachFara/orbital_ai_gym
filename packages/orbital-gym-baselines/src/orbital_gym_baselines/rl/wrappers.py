@@ -26,8 +26,16 @@ from typing import Any
 import gymnasium as gym
 import numpy as np
 from gymnasium import spaces
+from orbital_gym.env import OrbitalEnv
 from orbital_gym.guidance import Guidance
+from orbital_gym.missions.base import SiteMission
 from orbital_gym.practice import BankEntry, LandingEnv, LandingTask
+
+
+def _site_angle(env: OrbitalEnv[SiteMission]) -> float:
+    angle = env.mission.site_angle
+    assert angle is not None  # set by the mission's reset
+    return angle
 
 
 @dataclass
@@ -114,7 +122,7 @@ class ShapedLandingReward(gym.Wrapper[Any, Any, Any, Any]):
         """The zero-effort landing instruments for the current state (one
         object serves both the observation channels and the potential)."""
         u = self.practice.env
-        return Guidance.from_state(self.practice.body, u.state, u.mission.site_angle)
+        return Guidance.from_state(self.practice.body, u.state, _site_angle(u))
 
     def _potential(self) -> float:
         u, rc = self.practice.env, self.rc
@@ -183,7 +191,7 @@ class GuidanceChannels(gym.ObservationWrapper[Any, Any, Any]):
 
     def observation(self, observation: np.ndarray[Any, Any]) -> np.ndarray[Any, Any]:
         u = self.practice.env
-        guidance = Guidance.from_state(self.practice.body, u.state, u.mission.site_angle)
+        guidance = Guidance.from_state(self.practice.body, u.state, _site_angle(u))
         return np.concatenate([observation, guidance.channels()])
 
 

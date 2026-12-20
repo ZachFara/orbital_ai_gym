@@ -1,8 +1,10 @@
 import math
+from typing import Any
 
 import gymnasium as gym
 import numpy as np
 import pytest
+from orbital_gym.env import OrbitalEnv
 from orbital_gym.registry import to_mars
 
 from tests.helpers import teleport
@@ -10,13 +12,13 @@ from tests.helpers import teleport
 IDLE = np.array([-1.0, 0.0, 0.0], dtype=np.float32)  # throttle 0, hold attitude
 
 
-def _empty_tank(env):
+def _empty_tank(env: OrbitalEnv[Any]) -> None:
     env.sim.vehicle.stage = len(env.sim.rocket.stages) - 1
     env.sim.vehicle.fuel = 0.0
     env.sim.vehicle.mass = env.sim.rocket.stages[-1].dry_mass
 
 
-def test_registered_id_and_obs_size():
+def test_registered_id_and_obs_size() -> None:
     env = gym.make("orbital_gym/ToMars-v0")
     obs, info = env.reset()
     assert obs.shape == (43,)
@@ -25,7 +27,7 @@ def test_registered_id_and_obs_size():
     assert len(to_mars().sim.rocket.stages) == 3
 
 
-def test_rails_are_keplerian_about_the_star():
+def test_rails_are_keplerian_about_the_star() -> None:
     env = to_mars()
     mu = env.mission.star.mu
     assert env.mission.system.home_orbit_period == pytest.approx(
@@ -36,7 +38,7 @@ def test_rails_are_keplerian_about_the_star():
     )
 
 
-def test_tidal_acceleration_vanishes_at_the_planet():
+def test_tidal_acceleration_vanishes_at_the_planet() -> None:
     """The star and the target enter as the pull on the rocket minus the pull
     on the planet, so a rocket at the planet's centre feels nothing extra:
     the planet frame is a free-falling frame, not a wrong one."""
@@ -49,7 +51,7 @@ def test_tidal_acceleration_vanishes_at_the_planet():
     assert math.hypot(ax, ay) < 0.03 * env.sim.planet.surface_gravity
 
 
-def test_heliocentric_coast_conserves_energy_far_from_the_planets():
+def test_heliocentric_coast_conserves_energy_far_from_the_planets() -> None:
     env = to_mars()
     env.reset()
     R = 1.25 * env.mission.target.orbit_radius
@@ -74,7 +76,7 @@ def test_heliocentric_coast_conserves_energy_far_from_the_planets():
     assert abs(e1 - e0) / abs(e0) < 0.01
 
 
-def test_target_frame_switch_and_thin_atmosphere():
+def test_target_frame_switch_and_thin_atmosphere() -> None:
     """Inside the target's SOI the published elements are target-relative,
     the impact predictor sees the surface, and a free fall from 5 km is
     braked a little by the thin atmosphere."""
@@ -102,7 +104,7 @@ def test_target_frame_switch_and_thin_atmosphere():
     assert 0.85 * airless < info["mars_rel_speed"] < airless
 
 
-def test_escape_guard_is_heliocentric():
+def test_escape_guard_is_heliocentric() -> None:
     """Being hyperbolic relative to the planet is the point of the transfer;
     only a star-hyperbolic coast with an empty tank counts as escaped."""
     env = to_mars()
@@ -122,7 +124,7 @@ def test_escape_guard_is_heliocentric():
     assert terminated and info["termination"] == "escaped"
 
 
-def test_mars_autopilot_lands_softly_on_the_target():
+def test_mars_autopilot_lands_softly_on_the_target() -> None:
     """The scripted pilot flies the whole profile: ascent, hold, simulate-
     ahead departure through the star's tide, Lambert midcourse corrections,
     capture into a parking orbit, deorbit and powered descent. It lands soft,

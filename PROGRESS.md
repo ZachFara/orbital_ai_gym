@@ -7,8 +7,7 @@ in progress: A, B and C done; the rest of the plan is in Cairn. Four missions
 exist and are solved by scripted pilots;
 a learned PPO policy lands the moon mission on the site 48/48 from the
 launch pad (`EXPERIMENTS.md`). `ToMars-v0` has no RL attempt yet. The
-quality gates are in place with a documented baseline of exceptions for
-pre-existing code (decision 0002); the Cairn burn-down tickets remove them.
+quality gates are in place with no baseline exceptions left (decision 0002).
 
 MIT-901 (D1 on the two-package layout, supersedes PR #15): metadata for both packages, one `VERSION`
 (`1.0.0.dev0`), ids namespaced as `orbital_gym/...` with no aliases, tag-driven release workflow
@@ -137,6 +136,10 @@ tests for new behaviour, PR merged, this file updated.
   `packages/orbital-gym-baselines` (autopilots, wrappers, trainer, benchmark, start-state
   generator). `orbital_gym` never imports the baselines (import-linter);
   CI builds both wheels and smokes the env wheel alone (`make wheels`).
+
+- [x] **MIT-902 Strict-typing burn-down (F-series) done.** Every module passes `mypy --strict`
+  and the C901 limit; all baseline exceptions in `pyproject.toml` are deleted (decision 0002).
+  `OrbitalEnv` is generic over its mission, so `to_mars().mission` is a `MarsMission`.
 
 ### D onward: tracked in Cairn
 

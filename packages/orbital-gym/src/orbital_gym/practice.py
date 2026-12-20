@@ -43,7 +43,9 @@ import gymnasium as gym
 import numpy as np
 from gymnasium import spaces
 
+from .env import OrbitalEnv
 from .kinematics import wrap_pi as _wrap_pi
+from .missions.base import SiteMission
 from .registry import to_mars, to_moon
 from .touchdown import TouchdownRules
 
@@ -88,7 +90,7 @@ def state_fields(env: Any) -> dict[str, tuple[Any, str]]:
     return f
 
 
-def restore(env: Any, snap: dict) -> None:
+def restore(env: Any, snap: dict[str, Any]) -> None:
     env.sim.event = None  # a start state is mid-flight: nothing has ended it
     for k, (o, a) in state_fields(env).items():
         if k in snap:
@@ -97,7 +99,7 @@ def restore(env: Any, snap: dict) -> None:
 
 @dataclass
 class BankEntry:
-    snap: dict
+    snap: dict[str, Any]
     ttl: int  # expert steps from this state to touchdown
     site: float  # site the expert was flying to
     mode: str  # expert mode at this state
@@ -107,17 +109,17 @@ class BankEntry:
 
 @dataclass
 class StateBank:
-    entries: list = field(default_factory=list)
-    prefix_actions: list = field(default_factory=list)  # launch -> orbit entry
+    entries: list[BankEntry] = field(default_factory=list)
+    prefix_actions: list[Any] = field(default_factory=list)  # launch -> orbit entry
     prefix_return: float = 0.0  # native return of the prefix
     handoff: int = 0  # step index of orbit entry
-    orbit_entry: dict | None = None  # snapshot at the handoff
+    orbit_entry: dict[str, Any] | None = None  # snapshot at the handoff
     descent_len: int = 0  # longest deorbit->touchdown
     max_ttl: int = 0
 
-    def by_ttl(self):
+    def by_ttl(self) -> tuple[dict[int, list[BankEntry]], np.ndarray[Any, Any]]:
         if not hasattr(self, "_by_ttl"):
-            d: dict[int, list] = {}
+            d: dict[int, list[BankEntry]] = {}
             for e in self.entries:
                 d.setdefault(e.ttl, []).append(e)
             self._by_ttl = d
@@ -163,9 +165,8 @@ class LandingTask:
     outcome names and the reward scales of the body."""
 
     name: str
-    make_env: Callable[
-        ..., Any
-    ]  # mission env factory (max_episode_steps, hover_control, render_mode)
+    # mission env factory (max_episode_steps, hover_control, render_mode)
+    make_env: Callable[..., OrbitalEnv[SiteMission]]
     max_steps: int  # horizon of the expert flights
     bank_path: str  # start-state file name in orbital_gym/data
     on_site: str  # the mission's on-site termination
@@ -209,14 +210,16 @@ MARS_TASK = LandingTask(
     window=5_200,  # max ttl 4,744 (one 230 km orbit + the descent) plus slack
 )
 
+_METADATA: dict[str, Any] = {"render_modes": ["human", "rgb_array"], "render_fps": 30}
 
-class LandingEnv(gym.Env):
+
+class LandingEnv(gym.Env[np.ndarray[Any, Any], np.ndarray[Any, Any]]):
     """Parking orbit -> soft touchdown on a random site, for the mission in
     `TASK`. See module docstring."""
 
     TASK: ClassVar[LandingTask] = MOON_TASK
 
-    metadata: ClassVar[dict[str, Any]] = {"render_modes": ["human", "rgb_array"], "render_fps": 30}
+    metadata = _METADATA
 
     def __init__(
         self,
@@ -253,7 +256,9 @@ class LandingEnv(gym.Env):
         self.body = self.env.mission.target_body  # the landing target, on rails
         self._rng = np.random.default_rng(seed)
         self.action_space = spaces.Box(-1.0, 1.0, (3,), np.float32)
-        n = self.env.observation_space.shape[0] + 1  # the mission's observation + time left
+        obs_shape = self.env.observation_space.shape
+        assert obs_shape is not None
+        n = obs_shape[0] + 1  # the mission's observation + time left
         self.observation_space = spaces.Box(-20.0, 20.0, (n,), np.float32)
         self._t = 0
         self._cap = self.window
@@ -289,7 +294,8 @@ class LandingEnv(gym.Env):
         d, T = self.bank.descent_len, self.bank.max_ttl
         d0, d1 = d - 30, d + 40
         if lam <= 0.5:
-            return round(15 + (d0 - 15) * (lam / 0.5) ** 1.5)
+            ramp: float = (lam / 0.5) ** 1.5
+            return round(15 + (d0 - 15) * ramp)
         if lam <= 0.65:
             return round(d0 + (d1 - d0) * (lam - 0.5) / 0.15)
         return round(d1 + (T - d1) * (lam - 0.65) / 0.35)
@@ -314,6 +320,7 @@ class LandingEnv(gym.Env):
         """Restore a start state (plus noise) and choose the site."""
         u = self.env
         if self.nominal:
+            assert self.bank.orbit_entry is not None
             restore(u, self.bank.orbit_entry)
             site = self._rng.uniform(-math.pi, math.pi)
             self.start_ttl = self.bank.max_ttl
@@ -368,7 +375,9 @@ class LandingEnv(gym.Env):
 
     # -- gym API ---------------------------------------------------------------
 
-    def reset(self, *, seed: int | None = None, options: dict | None = None):
+    def reset(
+        self, *, seed: int | None = None, options: dict[str, Any] | None = None
+    ) -> tuple[np.ndarray[Any, Any], dict[str, Any]]:
         """Start an episode. Options: `site_angle` (rad) chooses the site;
         `handover` keeps the vehicle where it is (the caller flew the mission's
         scripted prefix on `self.env`) and starts the policy's window there."""
@@ -417,7 +426,9 @@ class LandingEnv(gym.Env):
             u.sim.vehicle.x, u.sim.vehicle.y, u.sim.vehicle.vx, u.sim.vehicle.vy, u.sim.time
         )
 
-    def step(self, action):
+    def step(
+        self, action: np.ndarray[Any, Any]
+    ) -> tuple[np.ndarray[Any, Any], float, bool, bool, dict[str, Any]]:
         """The native step: the mission's own action, reward and termination,
         plus this practice episode's window limit."""
         u = self.env
@@ -434,7 +445,7 @@ class LandingEnv(gym.Env):
         left = (self._cap - self._t) / max(1, self.window)
         return np.concatenate([self.env.observation(), np.array([left], np.float32)])
 
-    def _info(self, info: dict) -> dict:
+    def _info(self, info: dict[str, Any]) -> dict[str, Any]:
         info = dict(info)
         info["native_return"] = self.env.episode_return
         info["start_ttl"] = self.start_ttl
@@ -448,10 +459,10 @@ class LandingEnv(gym.Env):
         info["dv_spent"] = self.env.sim.vehicle.dv_used - self._dv0
         return info
 
-    def render(self):
+    def render(self) -> Any:
         return self.env.render()
 
-    def close(self):
+    def close(self) -> None:
         self.env.close()
 
 
