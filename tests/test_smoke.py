@@ -42,7 +42,7 @@ def test_practice_id_knobs_and_a_short_episode() -> None:
     easy = gym.make("orbital_gym/MoonLandingFromOrbit-v0", level=0.0, site_noise=0.0)
     full_u: Any = full.unwrapped
     easy_u: Any = easy.unwrapped
-    assert easy_u.level == 0.0 and full_u.level == 1.0
+    assert easy_u.start.level == 0.0 and full_u.start.level == 1.0
     # level 0 starts in the last metres before touchdown: engine off ends it fast
     easy.reset(seed=1)
     off = np.array([-1.0, 0.0, 0.0], dtype=np.float32)

@@ -1,6 +1,6 @@
 /**
  * The practice ids orbital_gym/MoonLandingFromOrbit-v0/-v1 and orbital_gym/MarsLandingFromOrbit-v0: a powered landing from a parking
- * orbit, started from shipped expert states (port of orbital_gym/practice.py: LandingEnv, FromOrbit). The
+ * orbit, started from shipped expert states (port of orbital_gym/starts.py: LandingFromOrbit). The
  * ids are the native task (decision 0012): the mission's observation plus the window left, its action, its
  * reward; the training aids are in recipe.ts.
  *
