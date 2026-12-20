@@ -74,8 +74,8 @@ orbital_gym_baselines/    the solvers; depends on orbital-gym
   starts.py               flies the pilots to write the practice start states
   autopilots/             scripted reference pilots (one class per mission)
 orbital_gym/              the environments; gymnasium + numpy only
-  registry.py, practice.py  the registered ids; the practice ids (native task,
-                          shipped start states in data/*.npz)
+  registry.py, starts.py  the registered ids; the start strategy of the practice
+                          ids (shipped start states in data/*.npz)
   rendering.py            the pygame view; reads env state, imports nothing
                           from missions (duck-typed on the env)
   env.py                  OrbitalEnv
@@ -128,7 +128,8 @@ cannot mislead a landing.
   returning actions in the env's action space. They are proofs of
   solvability and generators of start states; they are never required at
   test time by a learned policy.
-- **Practice ids** (`orbital_gym.practice`): a mission's landing leg as the
+- **Practice ids** (`orbital_gym.registry` factories, `orbital_gym.starts`): a mission's
+  landing leg as a plain `OrbitalEnv` with a `LandingFromOrbit` start, the
   native task, from shipped start states with a curriculum level. The training
   aids (action-frame adapter, guidance channels, shaped reward) are wrappers in
   `orbital_gym_baselines.rl.wrappers` (decision 0012).

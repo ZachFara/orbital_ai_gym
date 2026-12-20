@@ -481,6 +481,25 @@ There is one source of truth: the factory passes `touchdown` to
 
 #### 5.5 LandingFromOrbit: a start-state distribution, not a Mission
 
+> **Status (MIT-986): done, with these differences from the sketch below.** The module
+> is `orbital_gym/starts.py` (not `missions/landing.py`: the missions may not import
+> the registry or the env, and the practice factories need both). `StartStates` keeps
+> today's npz schema (the shipped files are unchanged, so the goldens are too);
+> `StartStates.load("moon_v0")` reads `moon_v0_starts.npz`. `LandingFromOrbit` has the
+> constructor above and the env's hooks `begin(env, seed, options, handover)`, `tick`,
+> `time_left` and `info` (the `orbital_gym.env.Start` protocol) instead of
+> `place(sim, mission)`: it restores through `env` because a start state includes the
+> env's episode fields. `OrbitalEnv(sim, mission, start=...)` appends the window
+> channel to the observation, ends the episode as `"window_limit"` and adds the
+> practice info keys; `to_moon` and `to_mars` take `start=`. The ids are the
+> `moon_landing_from_orbit`, `moon_landing_from_orbit_v1` and
+> `mars_landing_from_orbit` factories; `LandingEnv` and `LandingTask` are deleted.
+> `reset(options={"handover": True})` keeps the flight (skips the env's own reset) and
+> starts the window there. The RNG draw order is unchanged: the start owns one
+> generator, seeded by the constructor's `seed` and `reset(seed=...)`, and the env's
+> construction reset does not place. Verified bit-exact against master over every id,
+> knob set and seed in `tests/golden`, the PPO reference rows and eval-8.
+
 `orbital_gym/missions/landing.py`:
 
 ```python
