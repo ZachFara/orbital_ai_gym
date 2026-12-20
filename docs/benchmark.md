@@ -7,9 +7,9 @@ Decision [0009](decisions/0009-benchmark-protocol.md), scores per decision
   (`np.linspace(-pi, pi, 8, endpoint=False)`, seeds 0-7); the others fly 8 seeds. Practice ids fly their
   evaluation distribution (`nominal=True`, parking-orbit entry) over a 16-site grid. Changing the
   protocol is a decision, not a tweak.
-- **Three baselines.** `random` (the action space sampled with the episode's seed), `autopilot` (the
+- **Baselines.** `random` (the action space sampled with the episode's seed), `autopilot` (the
   most capable scripted pilot for the mission; for a practice id, the mission's orbit-first expert
-  started in its parking-orbit mode) and `ppo` (a model path per env; skipped when none is given).
+  started in its parking-orbit mode) and the trained policies `ppo`, `sac` and `td3` (a model path per env; each skipped when none is given).
 - **Native scores.** `success` is the env's own `info["success"]`; `return` is the env's own reward
   summed over the episode, `dv` the delta-v used, `steps` the episode length, `outcomes` the
   histogram of terminations. A trained policy flies `reference_recipe(env)` and is scored on
@@ -21,11 +21,12 @@ Reproduce (about ten minutes, dominated by the Mars rows):
 python scripts/benchmark.py                                   # random + autopilot, every env
 python scripts/benchmark.py --envs orbital_gym/ToMoon-v1 --episodes 2
 python scripts/benchmark.py --ppo orbital_gym/MoonLandingFromOrbit-v0=models/<run>/best_100pct.zip
+python scripts/benchmark.py --sac orbital_gym/MoonLandingFromOrbit-v0=models/<run>/final.zip --td3 orbital_gym/TwoStageToOrbit-v0=models/<run>/final.zip
 python scripts/benchmark.py --record docs/media               # a GIF of the first episode per row
 python scripts/benchmark.py --update README.md docs/benchmark.md   # rewrite the tables below in place
 ```
 
-The `ppo` row needs a trained checkpoint (`pip install "orbital-gym-baselines[train]"`); the reference
+The `ppo`, `sac` and `td3` rows need a trained checkpoint (`pip install "orbital-gym-baselines[train]"`); the reference
 one is not shipped, so a fresh checkout reproduces the random and autopilot rows.
 
 ## Current table

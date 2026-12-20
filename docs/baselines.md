@@ -63,6 +63,19 @@ Every flag of `train_moon_rl.py` is a field of `orbital_gym_baselines.rl.trainer
 `--r-<field>`); the defaults are the recipe behind the reference result. Runs are logged to MLflow with a hypothesis, outcome
 and diagnosis (`python scripts/explog.py` prints the table); [EXPERIMENTS.md](../EXPERIMENTS.md) mirrors it.
 
+## SAC and TD3
+
+```bash
+python scripts/train_offpolicy.py --algo sac --env moon  --name sac-moon  --hypothesis "what this tries"
+python scripts/train_offpolicy.py --algo td3 --env orbit --name td3-orbit --hypothesis "what this tries"
+```
+
+`--env moon` trains `MoonLandingFromOrbit-v0` under the PPO trainer's recipe wrappers, curriculum and periodic
+evaluation (so the task is the same; there is no BC warm start or anchor); `--env orbit` trains `TwoStageToOrbit-v0`
+as it is, like `train_ppo.py`. Off-policy knobs: `--utd` (gradient steps per env step, default 0.25), `--buffer`,
+`--noise` (TD3). A run ends by flying the benchmark protocol and logging `final/success`; feed the checkpoint to
+`scripts/benchmark.py --sac ENV=PATH` / `--td3 ENV=PATH` for the table row. Runs: MIT-922 in [EXPERIMENTS.md](../EXPERIMENTS.md).
+
 ## Reference landers on the Hugging Face Hub
 
 Model cards for the two reference landers (v0 `ppo-zem-v15-polish`, v1 `ppo-v1-legs-ft2`) are in
