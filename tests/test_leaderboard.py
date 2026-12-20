@@ -148,8 +148,21 @@ def test_code_submission_waits_for_review(tmp_path: Path) -> None:
     job = q.submit(str(root), local=True)
     assert job["status"] == "needs_review"
     assert q.work_once(1) is None  # not run
-    q.approve(job["id"])
-    done = q.work_once(1)
+    with pytest.raises(lb.SubmissionError, match="reviewed"):
+        q.approve(job["id"], "0" * 64)  # not the digest the reviewer saw
+    (Path(q.submissions) / job["id"] / "pol.py").write_text("raise SystemExit  # swapped\n")
+    with pytest.raises(lb.SubmissionError, match="reviewed"):
+        q.approve(job["id"], job["digest"])  # the snapshot changed after review
+    (Path(q.submissions) / job["id"] / "pol.py").write_text((root / "pol.py").read_text())
+    q.approve(job["id"], job["digest"])
+    (Path(q.submissions) / job["id"] / "pol.py").write_text("raise SystemExit  # after approval\n")
+    failed = q.work_once(1)
+    assert failed is not None and failed["status"] == "failed" and "changed" in failed["error"]
+    (Path(q.submissions) / job["id"] / "pol.py").write_text((root / "pol.py").read_text())
+    again = Queue(str(tmp_path / "data2"))
+    j2 = again.submit(str(root), local=True)
+    again.approve(j2["id"], j2["digest"])
+    done = again.work_once(1)
     assert done is not None and done["status"] == "done"
 
 
@@ -184,3 +197,90 @@ def test_queue_end_to_end(tmp_path: Path) -> None:
     jobs2[0]["status"] = "running"
     Path(q.path).write_text(json.dumps(jobs2))
     assert Queue(q.dir).work_once(1) is not None
+
+
+def _hub_fetch(src: Path, sha: str = "a" * 40) -> Any:
+    def fetch(repo: str, dest: str) -> str:
+        shutil.copytree(src, dest, dirs_exist_ok=True)
+        return sha
+
+    return fetch
+
+
+def _code_sub(root: Path, body: str = "x = 1") -> Path:
+    root.mkdir(exist_ok=True)
+    m = manifest(
+        envs={"orbital_gym/OrbitAndReturn-v0": {"kind": "code", "entry_point": "pol:make"}}
+    )
+    (root / lb.MANIFEST).write_text(json.dumps(m))
+    (root / "pol.py").write_text(f"{body}\ndef make(env):\n    return lambda o, i: o[:3] * 0\n")
+    return root
+
+
+def test_review_jobs_have_their_own_cap_namespace_limit_ttl_and_owner_commands(
+    tmp_path: Path,
+) -> None:
+    from orbital_gym_baselines import leaderboard_queue as lq
+
+    q = Queue(str(tmp_path / "data"))
+    # code submissions cannot starve the queue: they hit their own cap, not MAX_OPEN_JOBS
+    for i in range(lq.MAX_REVIEW_JOBS):
+        src = _code_sub(tmp_path / f"c{i}", f"x = {i}")
+        q.submit(f"ns{i}/m", fetch=_hub_fetch(src))
+    with pytest.raises(lb.SubmissionError, match="review"):
+        q.submit("other/m", fetch=_hub_fetch(_code_sub(tmp_path / "cx", "x = 99")))
+    ok = write_sub(tmp_path / "ok", manifest())
+    assert q.submit("free/m", fetch=_hub_fetch(ok))["status"] == "queued"
+    # per-namespace limit (open jobs of any kind)
+    for i in range(lq.MAX_PER_NAMESPACE - 1):
+        q.submit(f"free/m{i}", fetch=_hub_fetch(ok))
+    with pytest.raises(lb.SubmissionError, match="open submissions"):
+        q.submit("free/last", fetch=_hub_fetch(ok))
+    # the recorded commit and hashes are shown to the reviewer
+    job = next(j for j in q.jobs() if j["status"] == "needs_review")
+    assert job["revision"] == "a" * 40 and set(job["hashes"]) == {lb.MANIFEST, "pol.py"}
+    # owner: reject one, expire the rest after the TTL; snapshots are deleted
+    q.reject(job["id"])
+    assert not os.path.exists(os.path.join(q.submissions, job["id"]))
+    later = max(j["submitted_at"] for j in q.jobs()) + lq.REVIEW_TTL_S + 1
+    expired = q.expire(now=later)
+    assert len(expired) == lq.MAX_REVIEW_JOBS - 1
+    assert {j["status"] for j in q.jobs() if j["id"] in expired} == {"expired"}
+    with pytest.raises(KeyError):
+        q.approve(expired[0], "x")
+
+
+def test_fetch_hub_pins_the_commit_and_checks_sizes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import sys
+    import types
+
+    from orbital_gym_baselines import leaderboard_queue as lq
+
+    calls: dict[str, Any] = {}
+    info = types.SimpleNamespace(sha="b" * 40, siblings=[types.SimpleNamespace(size=10)])
+    state = {"write": 10}
+
+    class Api:
+        def model_info(self, repo: str, files_metadata: bool) -> Any:
+            return info
+
+    def snapshot_download(repo: str, **kw: Any) -> None:
+        calls.update(kw)
+        Path(kw["local_dir"], "f.npz").write_bytes(b"x" * state["write"])
+
+    fake = types.SimpleNamespace(HfApi=Api, snapshot_download=snapshot_download)
+    monkeypatch.setitem(sys.modules, "huggingface_hub", fake)
+    assert lq.fetch_hub("u/m", str(tmp_path)) == "b" * 40
+    assert calls["revision"] == "b" * 40  # the checked commit, not the moving branch
+    info.siblings = [types.SimpleNamespace(size=None)]  # unknown size is not zero
+    with pytest.raises(lb.SubmissionError, match="unknown size"):
+        lq.fetch_hub("u/m", str(tmp_path))
+    info.siblings = [types.SimpleNamespace(size=10)]
+    state["write"] = lq.MAX_HUB_BYTES + 1  # the Hub metadata lied
+    with pytest.raises(lb.SubmissionError, match="download"):
+        lq.fetch_hub("u/m", str(tmp_path))
+    info.sha = None
+    with pytest.raises(lb.SubmissionError, match="commit"):
+        lq.fetch_hub("u/m", str(tmp_path))

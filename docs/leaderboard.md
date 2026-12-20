@@ -65,9 +65,26 @@ submissions in `space/seed/submissions/` were made this way and match `PPO.predi
   side to plain arrays is the smaller attack surface. `convert_sb3` is the only pickle reader and
   is for your own files.
 - **Code submissions are never run automatically.** They are queued as `needs_review`; the owner reads
-  `module.py`, then approves (`Queue(data_dir).approve(job_id)`). Approved code still runs in the
+  `module.py`, then approves it. Approved code still runs in the
   Space's process with the worker's privileges, under a CPU budget but no sandbox: approve only code
   you would run on your machine, or run those on a separate worker.
+- **Review binds to what is run.** At submit the Hub repo is downloaded once, pinned to the commit the
+  size check saw (`revision=<sha>`; a file of unknown size is a rejection and the bytes on disk are
+  summed after the download). The job records that commit and a SHA-256 of the manifest and of every
+  `.py`, plus one digest over them. Reviewers read the **local snapshot** under
+  `<data>/submissions/<job>/`, never the live repo, and approve with the digest they saw:
+
+  ```bash
+  python -m orbital_gym_baselines.leaderboard_queue --data DATA show JOB       # commit, hashes, path
+  python -m orbital_gym_baselines.leaderboard_queue --data DATA approve JOB DIGEST
+  python -m orbital_gym_baselines.leaderboard_queue --data DATA reject JOB     # also: list, expire
+  ```
+
+  `approve` refuses when the files on disk no longer hash to that digest, and the worker re-checks it
+  before evaluating. Nothing is downloaded after approval.
+- **Queue limits.** Code submissions waiting for review have their own cap (5) and do not count toward
+  the 20 queued/running jobs; each Hub user or org may have 3 open jobs; an unreviewed job expires
+  after 7 days (the snapshot is deleted); the owner can reject or expire jobs.
 - The web form accepts Hub repo ids only (a local path from the form is refused). The Hub download
   takes only the manifest, `*.npz`, `*.py`, license and README files after a 20 MB / 200 file check.
 - Hub repo ids are validated by pattern; the Space holds no tokens (public repos only).
@@ -88,7 +105,7 @@ exceeds a cap is listed as `over_budget` and unranked.
 
 **Queue** (`leaderboard_queue.Queue`): one JSON file under a file lock; `work_once` holds a worker
 lock for the whole evaluation, so evaluations run one at a time even across processes. A crashed
-`running` job returns to `queued`. At most 20 open jobs; duplicates of an open source are refused.
+`running` job returns to `queued`. Limits above; duplicates of an open source are refused.
 
 ## Run it
 
