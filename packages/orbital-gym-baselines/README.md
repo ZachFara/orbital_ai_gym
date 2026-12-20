@@ -6,7 +6,7 @@ benchmark protocol that produces the repository's results table.
 
 ```bash
 pip install orbital-gym-baselines          # pilots, wrappers, benchmark (pulls in orbital-gym)
-pip install "orbital-gym-baselines[train]" # + stable-baselines3, MLflow, imageio for the trainer
+pip install "orbital-gym-baselines[train]" # + stable-baselines3, MLflow, imageio for the trainer; [hub] adds huggingface_hub to load checkpoints by repo id
 ```
 
 ## Fly a scripted pilot

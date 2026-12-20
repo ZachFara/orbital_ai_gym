@@ -36,6 +36,7 @@ Changelog = "https://github.com/ZachFara/orbital_ai_gym/releases"
 
 [project.optional-dependencies]
 train = ["stable-baselines3>=2.3", "mlflow>=3", "imageio>=2.30", "moviepy>=2.1"]
+hub = ["huggingface_hub>=0.23"]
 
 [tool.uv.sources]
 orbital-gym = { workspace = true }

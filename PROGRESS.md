@@ -150,6 +150,14 @@ tests for new behaviour, PR merged, this file updated.
   Gradio Space in `space/` with random, autopilot and the two reference PPO landers pre-seeded. Deploying
   the Space awaits the owner.
 
+### Prepared, awaiting the owner
+
+- [ ] **MIT-914 / MIT-917 prep (branch `feat/mit-914-hub-colab-prep`).** Model cards in `hub/`,
+  `orbital_gym_baselines.rl.hub.load_lander`, `tools/hub_upload.py` (dry run by default),
+  `notebooks/quickstart.ipynb`. Nothing is published: the owner picks the Hub repo ids, runs
+  `tools/hub_upload.py --push`, then replaces the placeholder id in the card and the notebook;
+  the notebook is shared once MIT-913 (PyPI) is out.
+
 ### D onward: tracked in Cairn
 
 The plan now lives in Cairn, project "Orbital AI Gym": milestones M1 Cleanup,

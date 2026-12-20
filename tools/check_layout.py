@@ -16,6 +16,8 @@ ALLOWED_DIRS = (
     "tests/",
     "tools/",
     "docs/",
+    "hub/",
+    "notebooks/",
     "web/",
     "space/",
     ".github/",
