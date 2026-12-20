@@ -1,6 +1,7 @@
 /// <reference types="vite/client" />
 /** The web app: start screen, fly or watch a mission, end screen, shareable runs. */
 
+import { wrapPi } from "../kinematics";
 import { BANNERS } from "../render/hud";
 import { Renderer } from "../render/renderer";
 import { sourceFromEnv } from "../render/source";
@@ -174,7 +175,7 @@ async function saveClip(btn: HTMLElement, shape: ClipShape, label: string): Prom
   const state: RunState = { ...cfg!, log: session.playing === "fly" ? session.log : cfg!.log };
   try {
     const clip = await recordClip(state, shape, (p) => (btn.textContent = `${Math.round(p * 100)}%`));
-    (window as unknown as { __app: { lastClip?: Blob } }).__app.lastClip = clip.blob; // test hook
+    if (dev) (window as unknown as { __app: { lastClip?: Blob } }).__app.lastClip = clip.blob; // test hook, ?dev only
     const a = el("a", { href: URL.createObjectURL(clip.blob), download: `orbital-gym-${state.env}-${state.seed}-${shape}.${clip.ext}` });
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.getAttribute("href")!), 10_000);
@@ -313,18 +314,32 @@ addEventListener("resize", () => {
 /** `?preview`: a frozen moon-landing close-up with the title, for scripts/make_preview.sh (the link-preview image). */
 let frozen = false;
 async function preview(): Promise<void> {
+  // the AI's moon landing: the one scene with a trained lander (no Mars AI yet)
   const cfgP: RunState = { env: "MoonLandingFromOrbit-v1", seed: 7, mode: "ai" };
   const probe = await Session.create(cfgP);
-  while (!probe.ended) probe.step(ctl);
-  const s = await Session.create(cfgP); // the same flight, stopped a few seconds above the surface
-  while (s.stepNo < probe.stepNo - 14) s.step(ctl);
+  let at = 0;
+  let best = Infinity;
+  while (!probe.ended) {
+    probe.step(ctl);
+    const v = probe.inner.sim.vehicle;
+    const moon = sourceFromEnv(probe.inner, probe.info).bodies?.[0]; // altitude and "up" are the moon's, not the launch planet's
+    if (!moon) continue;
+    const [mx, my] = moon.position(probe.inner.sim.flight.time);
+    const alt = Math.hypot(v.rx - mx, v.ry - my) - moon.radius;
+    const tilt = Math.abs(wrapPi(v.theta - Math.atan2(v.ry - my, v.rx - mx)));
+    if (alt < 14 && v.throttleActual > 0.05 && tilt < best) (best = tilt), (at = probe.stepNo);
+  }
+  const s = await Session.create(cfgP); // the same flight, stopped just above the surface with the engine lit
+  while (s.stepNo < (at || probe.stepNo - 6)) s.step(ctl);
   renderer.timeOffset = s.t0;
   session = s;
   cfg = cfgP;
   frozen = true;
+  renderer.clean = true;
+  renderer.hero = { frac: 0.3, x: 0.7, y: 0.5 };
   renderer.reset();
   document.body.classList.add("running");
-  root.append(el("div", { class: "previewtitle" }, el("h1", {}, "Orbital Gym"), el("p", {}, "Fly a rocket to orbit, the Moon or Mars. Or watch an AI land it.")));
+  root.append(el("div", { class: "previewshade" }), el("div", { class: "previewtitle" }, el("h1", {}, "Orbital Gym"), el("p", {}, "Fly a rocket to orbit, the Moon or Mars. Or watch an AI land it.")));
 }
 
 (async () => {

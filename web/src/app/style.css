@@ -64,6 +64,7 @@ body.withtouch .bar { bottom: 106px; }
 @media (max-width: 640px) { .menu { padding-top: 4vh; } .actions button { flex: 1 1 auto; } .tag { display: none; } }
 .end .clips { margin-top: 10px; align-items: center; color: var(--dim); font-size: 12px; letter-spacing: .08em; text-transform: uppercase; }
 .end .clips button { min-height: 30px; padding: 3px 12px; font-size: 13px; text-transform: none; letter-spacing: 0; }
-.previewtitle { position: absolute; left: 5%; bottom: 14%; max-width: 60%; text-shadow: 0 2px 18px rgba(0,0,0,.7); }
+.previewshade { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(5,7,16,.92) 0%, rgba(5,7,16,.75) 32%, rgba(5,7,16,0) 62%); pointer-events: none; }
+.previewtitle { position: absolute; left: 5%; top: 50%; transform: translateY(-50%); max-width: 46%; text-shadow: 0 2px 18px rgba(0,0,0,.7); }
 .previewtitle h1 { font-size: 76px; margin: 0; letter-spacing: -.02em; }
 .previewtitle p { font-size: 28px; color: #c5cde6; margin: 6px 0 0; }
