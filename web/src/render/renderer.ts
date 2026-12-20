@@ -75,6 +75,10 @@ export class Renderer {
   banner = true;
   /** Clock zero for the HUD (a practice run starts mid-mission, but its t should start at 0). */
   timeOffset = 0;
+  /** Only the world: no HUD, buttons, scale bar, trail, wayfinding or banner (stills and title cards). */
+  clean = false;
+  /** Fixed hero framing, upright about the local vertical: the rocket is `frac` of the height tall at (x, y) in 0..1. */
+  hero: { frac: number; x: number; y: number } | null = null;
   private ctx: CanvasRenderingContext2D;
   private w = 960;
   private h = 720;
@@ -91,19 +95,23 @@ export class Renderer {
   private pointers = new Map<number, { x: number; y: number }>();
   private cleanup: (() => void)[] = [];
 
-  constructor(private canvas: HTMLCanvasElement) {
+  /** `size` makes an offscreen renderer of that exact pixel size (clip export): no DOM listeners, no devicePixelRatio. */
+  constructor(
+    private canvas: HTMLCanvasElement,
+    private size?: [number, number],
+  ) {
     this.ctx = canvas.getContext("2d")!;
     this.resize();
-    this.attach();
+    if (!size) this.attach();
   }
 
   // --- lifecycle / input ------------------------------------------------------
 
   resize(): void {
-    const r = this.canvas.getBoundingClientRect();
+    const r = this.size ? { width: this.size[0], height: this.size[1] } : this.canvas.getBoundingClientRect();
     this.w = Math.max(200, r.width || 960);
     this.h = Math.max(200, r.height || 720);
-    this.dpr = window.devicePixelRatio || 1;
+    this.dpr = this.size ? 1 : window.devicePixelRatio || 1;
     this.canvas.width = Math.round(this.w * this.dpr);
     this.canvas.height = Math.round(this.h * this.dpr);
     this.camera.resize(this.w, this.h);
@@ -334,6 +342,7 @@ export class Renderer {
     cam.maxSpan = Math.max(3 * this.systemSpan(), 12 * src.planet.radius);
     cam.update(this.framer.update(this.frameInput(soi, sit), dt), dt);
     this.updateEffects(sit, dt);
+    if (this.hero) this.applyHero(sit);
 
     const u = this.w < 640 ? 0.68 : 1;
     this.taken = [
@@ -354,13 +363,28 @@ export class Renderer {
     this.drawOrbit(soi, sit);
     this.drawStars();
     this.drawSecondaryMarkers(sbs);
-    this.drawTrail();
+    if (!this.clean) this.drawTrail();
     this.drawVehicle(soi, sit);
+    if (this.clean) return;
     this.drawWayfinding(soi, sit);
 
     this.drawHudLayer(soi, sit);
     this.drawControls();
     this.drawOffscreen();
+  }
+
+  private applyHero(sit: ReturnType<Renderer["situation"]>): void {
+    const { vehicle: v } = this.src;
+    const c = this.camera;
+    const length = stackLength(this.geometry(), v.stage);
+    c.mode = "manual";
+    c.rot = Math.atan2(sit.rx, sit.ry); // local up is screen up
+    c.span = c.w / 2 / ((this.hero!.frac * c.h) / length);
+    c.cx = v.rx;
+    c.cy = v.ry;
+    const [wx, wy] = c.toWorld(this.hero!.x * c.w, this.hero!.y * c.h);
+    c.cx += v.rx - wx;
+    c.cy += v.ry - wy;
   }
 
   private updateEffects(sit: ReturnType<Renderer["situation"]>, dt: number): void {
@@ -462,7 +486,7 @@ export class Renderer {
       ctx.fill();
     }
     // relief ridges (behind the ground line), only where they are big enough to read
-    if (c.ppm > 0.012 && rpx > 200) this.drawRidges(sb);
+    if (c.ppm > 0.012 && rpx > 200 && !this.hero) this.drawRidges(sb); // hero framing is metres wide: relief would wall off the sky
     this.fillBelow(sb, sb.radius, sb.pal.ground, sb.pal.edge);
     if (rpx > 4 && rpx < 1.3 * Math.max(this.w, this.h)) this.shade(sb, cx, cy, rpx);
     if (c.ppm > 0.012 && rpx > 200) this.drawSite(sb);

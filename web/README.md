@@ -120,6 +120,8 @@ real flights and the Python outcomes of the 8 nominal seeds into `test/policy_{v
 `test/policy.test.ts` checks actions to 1e-5 (measured 3.1e-7 / 3.5e-7) and that the TS env + policy lands the
 same 8 seeds with the same termination and step count as Python.
 
+The browser app (start screen, play modes, share links, clips, build) is documented in [docs/app.md](docs/app.md).
+
 ## Full-mission replays (MIT-979)
 
 `test/replay.test.ts` flies the Python pilots' whole flights (`tests/golden/replays/<id>.json.gz`: float32
