@@ -29,7 +29,8 @@ def _params() -> list[Any]:
 
 def _check(env_id: str, section: str, new: object) -> None:
     __tracebackhide__ = True
-    changes = diff(parity.load(env_id)[section], new, section)
+    golden = parity.load(env_id)
+    changes = diff(golden[section], new, section, parity.obs_tol(env_id, golden))
     assert not changes, (
         f"{env_id} drifted from tests/golden/{env_id}.json ({len(changes)} differences):\n"
         f"{report(changes)}\nIf intended: python tools/update_goldens.py, and say why in the PR."
