@@ -53,9 +53,13 @@ export interface SimulationOptions {
   crashSpeed: number;
 }
 
+export type ExtraAcceleration = (rx: number, ry: number, vx: number, vy: number) => [number, number];
+
 export class Simulation {
   vehicle!: VehicleState;
   flight!: FlightState;
+  /** Mission-specific acceleration (third-body gravity, a target's atmosphere); set by the Mission. */
+  extra: ExtraAcceleration | null = null;
 
   constructor(
     readonly planet: Planet,
@@ -107,6 +111,11 @@ export class Simulation {
     const g = -p.mu / (rn * rn * rn);
     let ax = g * rx;
     let ay = g * ry;
+    if (this.extra !== null) {
+      const [ex, ey] = this.extra(rx, ry, vx, vy);
+      ax += ex;
+      ay += ey;
+    }
 
     const stage = this.rocket.stages[v.stage];
     v.throttleActual = 0.0;
@@ -215,12 +224,13 @@ export class Simulation {
     return Math.hypot(this.vehicle.rx, this.vehicle.ry) - this.planet.radius;
   }
 
-  /** Local gravity magnitude: what a hover must cancel. */
+  /** Local gravity magnitude (planet plus the mission's extra bodies): what a hover must cancel. */
   gravityMag(): number {
     const { rx, ry } = this.vehicle;
     const rn = Math.hypot(rx, ry);
     const gp = -this.planet.mu / (rn * rn * rn);
-    return Math.hypot(gp * rx, gp * ry);
+    const [ex, ey] = this.extra === null ? [0, 0] : this.extra(rx, ry, this.vehicle.vx, this.vehicle.vy);
+    return Math.hypot(gp * rx + ex, gp * ry + ey);
   }
 
   /** Throttle that cancels local gravity: the neutral point of hover control. */

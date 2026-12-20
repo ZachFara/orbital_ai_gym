@@ -18,10 +18,16 @@ export interface MissionOptions {
   stepDuration: number;
 }
 
+/** Per-episode overrides: the landing site (rad, in the body frame) and, for ToMars, the target's phase. */
+export interface ResetOptions {
+  siteAngle?: number;
+  targetPhase0?: number;
+}
+
 export type Info = Record<string, number | boolean | string | null>;
 
 export abstract class Mission {
-  abstract readonly obsSize: number;
+  abstract obsSize: number;
   /** Terminations that count as the mission accomplished. */
   readonly success: readonly string[] = ["orbit"];
 
@@ -31,7 +37,10 @@ export abstract class Mission {
   ) {}
 
   /** Called by the env's reset, before the first observation. */
-  reset(): void {}
+  reset(_options?: ResetOptions): void {}
+
+  /** Called after every physics substep (landing-leg contact). */
+  afterSubstep(): void {}
 
   /** Per-step reward after the substeps (terminal already set on landing/crash). */
   stepReward(altBefore: number, altAfter: number, spaceTime: number): number {
@@ -48,7 +57,7 @@ export abstract class Mission {
   }
 
   /** Potential-based climb reward; sums to climbReward for reaching space. */
-  protected climbTerm(altBefore: number, altAfter: number): number {
+  climbTerm(altBefore: number, altAfter: number): number {
     const cutoff = this.sim.planet.spaceAltitude;
     return (this.o.climbReward * (Math.min(altAfter, cutoff) - Math.min(altBefore, cutoff))) / cutoff;
   }
@@ -70,7 +79,7 @@ export abstract class Mission {
     return 0.0;
   }
 
-  protected isEscaping(): boolean {
+  isEscaping(): boolean {
     return this.sim.orbitElements()[2] >= 0.0;
   }
 
@@ -83,7 +92,7 @@ export abstract class Mission {
     const vt = v.vx * tx + v.vy * ty;
     const pitch = sim.pitch();
     const nStages = sim.rocket.stages.length;
-    const vref = vRef(sim);
+    const vref = sim.planet.circularVelocity(sim.planet.spaceAltitude);
     const raw = [
       sim.altitude() / sim.planet.spaceAltitude,
       vr / vref,
@@ -144,12 +153,8 @@ export abstract class Mission {
   }
 }
 
-function vRef(sim: Simulation): number {
-  return sim.planet.circularVelocity(sim.planet.spaceAltitude);
-}
-
 export class TwoStageToOrbit extends Mission {
-  readonly obsSize = 9;
+  obsSize = 9;
 }
 
 export interface OrbitAndReturnOptions {
@@ -162,7 +167,7 @@ export interface OrbitAndReturnOptions {
 }
 
 export class OrbitAndReturn extends Mission {
-  readonly obsSize = 12;
+  obsSize = 12;
   override readonly success = ["landed_on_pad"];
   private orbitAngle = 0.0;
   private returning = false;
