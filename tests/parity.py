@@ -110,13 +110,18 @@ def ppo_reference() -> dict[str, Any]:
     return {"model": PPO_MODEL, "sites": PPO_SITES, "flights": flights}
 
 
+def stem(env_id: str) -> str:
+    """Golden files are named by the id without its namespace (`ToMoon-v1.json`)."""
+    return env_id.rsplit("/", 1)[-1]
+
+
 def load(name: str) -> Any:
-    return json.loads((GOLDEN / f"{name}.json").read_text())
+    return json.loads((GOLDEN / f"{stem(name)}.json").read_text())
 
 
 def dump(name: str, data: Any) -> None:
     GOLDEN.mkdir(exist_ok=True)
-    (GOLDEN / f"{name}.json").write_text(json.dumps(data, separators=(",", ":")) + "\n")
+    (GOLDEN / f"{stem(name)}.json").write_text(json.dumps(data, separators=(",", ":")) + "\n")
 
 
 def env_golden(env_id: str) -> dict[str, Any]:

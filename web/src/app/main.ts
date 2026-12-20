@@ -8,6 +8,7 @@ import { sourceFromEnv } from "../render/source";
 import { CLIP_SIZES, pickMime, recordClip, type ClipShape } from "./clip";
 import { byId, DIFFICULTY, MISSIONS, type MissionInfo } from "./catalog";
 import { HAS_POLICY, HAS_REPLAY, Session, type Control } from "./session";
+import { shortId } from "../ids";
 import { decodeHash, encodeHash, type RunState } from "./state";
 import "./style.css";
 
@@ -116,7 +117,7 @@ function bar(): HTMLElement {
   );
   if (dev) {
     const sel = el("select", { onchange: (e: Event) => void run({ env: (e.target as HTMLSelectElement).value, seed: 0, mode: cfg!.mode }) }) as HTMLSelectElement;
-    for (const x of MISSIONS) sel.add(new Option(x.id, x.id, false, x.id === m.id));
+    for (const x of MISSIONS) sel.add(new Option(shortId(x.id), x.id, false, x.id === m.id));
     b.append(sel);
   }
   return b;
@@ -315,7 +316,7 @@ addEventListener("resize", () => {
 let frozen = false;
 async function preview(): Promise<void> {
   // the AI's moon landing: the one scene with a trained lander (no Mars AI yet)
-  const cfgP: RunState = { env: "MoonLandingFromOrbit-v1", seed: 7, mode: "ai" };
+  const cfgP: RunState = { env: "orbital_gym/MoonLandingFromOrbit-v1", seed: 7, mode: "ai" };
   const probe = await Session.create(cfgP);
   let at = 0;
   let best = Infinity;

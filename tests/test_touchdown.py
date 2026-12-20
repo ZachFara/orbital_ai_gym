@@ -111,11 +111,11 @@ def test_v0_is_untouched_and_the_ids_are_registered() -> None:
     v0 = to_moon()
     _, info = v0.reset()
     assert v0.observation_space.shape == (30,) and "contact" not in info
-    v1 = gym.make("ToMoon-v1")
+    v1 = gym.make("orbital_gym/ToMoon-v1")
     assert v1.observation_space.shape == (32,)
     _, info = v1.reset()
     assert info["contact"] is False and info["hold_progress"] == 0.0
-    practice: Any = gym.make("MoonLandingFromOrbit-v1").unwrapped
+    practice: Any = gym.make("orbital_gym/MoonLandingFromOrbit-v1").unwrapped
     assert practice.observation_space.shape[0] == 32 + 1
     practice.close()
 

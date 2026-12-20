@@ -8,6 +8,7 @@ import { referenceRecipe } from "../recipe";
 import type { VehicleState } from "../simulation";
 import { interpolate } from "../render/source";
 import { byId } from "./catalog";
+import { shortId } from "../ids";
 import { MAX_LOG_STEPS, type RunState } from "./state";
 
 // Heavy assets are separate lazy chunks: only the picked mission's replay, bank and policy are ever fetched.
@@ -33,7 +34,7 @@ interface Replay {
   site: number;
 }
 async function loadReplay(id: string): Promise<Replay> {
-  const g = JSON.parse(new TextDecoder().decode(await gunzipIfNeeded(await fetchBytes(find(replays, `${id}.json.gz`), `the ${id} autopilot`))));
+  const g = JSON.parse(new TextDecoder().decode(await gunzipIfNeeded(await fetchBytes(find(replays, `${shortId(id)}.json.gz`), `the ${id} autopilot`))));
   const buf = Uint8Array.from(atob(g.actions_f32_b64), (c) => c.charCodeAt(0));
   return { actions: new Float32Array(buf.buffer), dim: g.action_dim, site: g.site };
 }

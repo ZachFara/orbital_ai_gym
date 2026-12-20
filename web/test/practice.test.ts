@@ -16,7 +16,7 @@ describe("start-state banks", () => {
 describe("PracticeEnv", () => {
   it("is deterministic per seed and varies across seeds", async () => {
     const b = await bank("moon_v0");
-    const env = new PracticeEnv("MoonLandingFromOrbit-v0", { bank: b });
+    const env = new PracticeEnv("orbital_gym/MoonLandingFromOrbit-v0", { bank: b });
     const a = env.reset(3).obs;
     const same = env.reset(3).obs;
     const other = env.reset(4).obs;
@@ -27,9 +27,9 @@ describe("PracticeEnv", () => {
 
   it("level 0 starts in the last metres and nominal at orbit entry; episodes end", async () => {
     const b = await bank("moon_v0");
-    const low = new PracticeEnv("MoonLandingFromOrbit-v0", { bank: b, level: 0 });
+    const low = new PracticeEnv("orbital_gym/MoonLandingFromOrbit-v0", { bank: b, level: 0 });
     expect(low.reset(1).info.startTtl).toBeLessThanOrEqual(15);
-    const nom = new PracticeEnv("MoonLandingFromOrbit-v0", { bank: b, nominal: true });
+    const nom = new PracticeEnv("orbital_gym/MoonLandingFromOrbit-v0", { bank: b, nominal: true });
     expect(nom.reset(1).info.startTtl).toBe(b.header.maxTtl);
     let r = nom.step([0, 0, 0]);
     for (let i = 0; i < 3000 && !r.terminated && !r.truncated; i++) r = nom.step([-1, 0, 0]); // engine off: it falls
@@ -41,8 +41,8 @@ describe("PracticeEnv", () => {
 describe("referenceRecipe", () => {
   it("adds the eight guidance channels and shapes the reward; the native one goes to info", async () => {
     const b = await bank("moon_v0");
-    const native = new PracticeEnv("MoonLandingFromOrbit-v0", { bank: b, nominal: true });
-    const aided = referenceRecipe(new PracticeEnv("MoonLandingFromOrbit-v0", { bank: b, nominal: true }));
+    const native = new PracticeEnv("orbital_gym/MoonLandingFromOrbit-v0", { bank: b, nominal: true });
+    const aided = referenceRecipe(new PracticeEnv("orbital_gym/MoonLandingFromOrbit-v0", { bank: b, nominal: true }));
     const o = native.reset(3).obs;
     const oa = aided.reset(3).obs;
     expect(oa.length).toBe(o.length + 8);
@@ -77,8 +77,8 @@ describe("conicImpact", () => {
 
 describe("makeEnv", () => {
   it("knows the moon and Mars ids", () => {
-    expect(makeEnv("ToMoon-v1").mission.obsSize).toBe(32);
-    expect(makeEnv("ToMars-v0").mission.obsSize).toBe(43);
+    expect(makeEnv("orbital_gym/ToMoon-v1").mission.obsSize).toBe(32);
+    expect(makeEnv("orbital_gym/ToMars-v0").mission.obsSize).toBe(43);
     expect(() => makeEnv("Nope-v0")).toThrow();
   });
 });

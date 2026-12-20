@@ -18,7 +18,7 @@ def test_gymnasium_api_conformance():
 
 
 def test_registered_id_and_kwargs():
-    env = gym.make("TwoStageToOrbit-v0", planet="earth")
+    env = gym.make("orbital_gym/TwoStageToOrbit-v0", planet="earth")
     assert env.unwrapped.sim.planet.name == "earth"
     env.close()
 

@@ -6,20 +6,20 @@ TypeScript port of the environment (MIT-931, MIT-932): a library, no UI. Mirrors
 
 | id | what |
 | --- | --- |
-| `TwoStageToOrbit-v0`, `OrbitAndReturn-v0` | the core (`missions.ts`) |
-| `ToMoon-v0`, `ToMoon-v1` | `moonMars.ts`: moon on rails, third-body gravity via `Simulation.extra`; v1 adds `TouchdownRules` (contact limits, 5 s engine-off hold) |
-| `ToMars-v0` | `moonMars.ts`: star and target on rails as tidal accelerations, target atmosphere, three stages |
-| `MoonLandingFromOrbit-v0/-v1`, `MarsLandingFromOrbit-v0` | `practice.ts`: landing from shipped start states with `Guidance` instruments |
+| `orbital_gym/TwoStageToOrbit-v0`, `orbital_gym/OrbitAndReturn-v0` | the core (`missions.ts`) |
+| `orbital_gym/ToMoon-v0`, `orbital_gym/ToMoon-v1` | `moonMars.ts`: moon on rails, third-body gravity via `Simulation.extra`; v1 adds `TouchdownRules` (contact limits, 5 s engine-off hold) |
+| `orbital_gym/ToMars-v0` | `moonMars.ts`: star and target on rails as tidal accelerations, target atmosphere, three stages |
+| `orbital_gym/MoonLandingFromOrbit-v0/-v1`, `orbital_gym/MarsLandingFromOrbit-v0` | `practice.ts`: landing from shipped start states with `Guidance` instruments |
 
 ```ts
 import { makeEnv, PracticeEnv, parseBank } from "./src";
-const env = makeEnv("ToMoon-v1");            // options are camelCase
+const env = makeEnv("orbital_gym/ToMoon-v1");            // options are camelCase
 const { obs } = env.reset(0);
 const { obs: o, reward, terminated, truncated, info, state } = env.step([1, 1, 0]);
 
 // practice ids need their start-state bank (fetch it in a browser with loadBank(url))
 const bank = await parseBank(readFileSync("data/moon_v0.bin.gz"));
-const practice = new PracticeEnv("MoonLandingFromOrbit-v0", { bank, level: 1 });
+const practice = new PracticeEnv("orbital_gym/MoonLandingFromOrbit-v0", { bank, level: 1 });
 practice.reset(0);
 ```
 
@@ -59,11 +59,11 @@ The pygbag spike (MIT-908) is removed; decision 0013 keeps the record.
 
   | id | steps | max abs | max rel (abs(want) > 1e-6) | tolerance used |
   | --- | --- | --- | --- | --- |
-  | TwoStageToOrbit-v0, OrbitAndReturn-v0 | 241 each | 3.3e-13 | 6.9e-11 | strict |
-  | ToMoon-v0, ToMoon-v1 | 285 each | 3.3e-13 | 6.4e-11 | strict |
-  | ToMars-v0 | 518 | 3.3e-13 | 7.7e-11 | strict |
-  | MoonLandingFromOrbit-v0, -v1 | 605 each | 2.2e-8 | 8.3e-11 | rtol 1e-9, atol 1e-7 |
-  | MarsLandingFromOrbit-v0 | 1000 | 4.6e-10 | 6.1e-9 | rtol 3e-8, atol 1e-8 |
+  | orbital_gym/TwoStageToOrbit-v0, orbital_gym/OrbitAndReturn-v0 | 241 each | 3.3e-13 | 6.9e-11 | strict |
+  | orbital_gym/ToMoon-v0, orbital_gym/ToMoon-v1 | 285 each | 3.3e-13 | 6.4e-11 | strict |
+  | orbital_gym/ToMars-v0 | 518 | 3.3e-13 | 7.7e-11 | strict |
+  | orbital_gym/MoonLandingFromOrbit-v0, -v1 | 605 each | 2.2e-8 | 8.3e-11 | rtol 1e-9, atol 1e-7 |
+  | orbital_gym/MarsLandingFromOrbit-v0 | 1000 | 4.6e-10 | 6.1e-9 | rtol 3e-8, atol 1e-8 |
 
   The drift is `Math.hypot`/`sin`/`cos`/`exp` differing from libm in the last bits. The moon practice
   ids' absolute error is one guidance channel, `vr` at the conic impact, which is `-sqrt(vimp^2 - vt^2)`
@@ -92,7 +92,7 @@ never the simulation itself; `sourceFromEnv` adapts an `OrbitalEnv`.
   `D` demo, `F` (or the ◎ button) back to the rocket, `+`/`-` zoom, `T` target arrow + touchdown marker.
 - Camera: Auto by default (calm discrete zoom levels, landing close-up). Wheel, drag or pinch switches to
   Manual (zoom about the cursor, ~200 m to system scale, "MANUAL" tag); F glides back and turns Auto on.
-- Every mission is flyable: TwoStageToOrbit, OrbitAndReturn, ToMoon-v0/v1, ToMars-v0 and the three practice ids
+- Every mission is flyable: TwoStageToOrbit, OrbitAndReturn, orbital_gym/ToMoon-v0/v1, orbital_gym/ToMars-v0 and the three practice ids
   (fly only). "Demo" replays the recorded Python pilot from `tests/golden/replays` (MIT-979), so the dev page
   shows the whole mission; warp is 10x/40x/160x. `sourceFromEnv` fills the optional `RenderSource` fields
   (`bodies`, `planetSoi`, `systemOrbitRadii`, `siteAngle`, `target`, `legs`) from the mission.
@@ -109,7 +109,7 @@ box (SB3 does nothing else; the moon-frame adapter is already in `PracticeEnv`).
 
 ```ts
 const policy = await loadPolicy("data/policy_moon_v0.bin.gz");
-const env = new PracticeEnv("MoonLandingFromOrbit-v0", { bank, nominal: true });
+const env = new PracticeEnv("orbital_gym/MoonLandingFromOrbit-v0", { bank, nominal: true });
 let { obs } = env.reset(seed);
 for (let r; !(r = env.step(policy.act(obs))).terminated && !r.truncated; ) obs = r.obs;
 ```
@@ -131,11 +131,11 @@ The outcome matches exactly for all five: same termination and step count.
 
 | id | outcome (steps) | max abs | max rel (abs(want) > 1e-6) | bound used (rtol / atol) |
 | --- | --- | --- | --- | --- |
-| TwoStageToOrbit-v0 | time_limit, in orbit (4000) | 1.6e-8 | 1.9e-13 | 1e-9 / 1e-6 |
-| OrbitAndReturn-v0 | landed_on_pad (2212) | 3.3e-8 | 4.1e-12 | 1e-9 / 1e-6 |
-| ToMoon-v0 | landed_moon_site (6157) | 3.7e-5 | 3.2e-6 | 1e-5 / 1e-4 |
-| ToMoon-v1 | landed_moon_site (6162) | 3.7e-5 | 9.2e-7 | 1e-5 / 1e-4 |
-| ToMars-v0 | landed_mars (15296) | 4.1e-6 | 4.8e-4 | 1e-5 / 1e-4 |
+| orbital_gym/TwoStageToOrbit-v0 | time_limit, in orbit (4000) | 1.6e-8 | 1.9e-13 | 1e-9 / 1e-6 |
+| orbital_gym/OrbitAndReturn-v0 | landed_on_pad (2212) | 3.3e-8 | 4.1e-12 | 1e-9 / 1e-6 |
+| orbital_gym/ToMoon-v0 | landed_moon_site (6157) | 3.7e-5 | 3.2e-6 | 1e-5 / 1e-4 |
+| orbital_gym/ToMoon-v1 | landed_moon_site (6162) | 3.7e-5 | 9.2e-7 | 1e-5 / 1e-4 |
+| orbital_gym/ToMars-v0 | landed_mars (15296) | 4.1e-6 | 4.8e-4 | 1e-5 / 1e-4 |
 
 The float32 obs are bit-identical to Python until the last descent (about 6000 of ToMoon's steps, 15000 of
 ToMars's), where they differ by 4e-9 relative. The larger numbers are float64 state fields on cancellation-prone
@@ -153,7 +153,7 @@ box (SB3 does nothing else; the moon-frame adapter and the guidance channels are
 
 ```ts
 const policy = await loadPolicy("data/policy_moon_v0.bin.gz");
-const env = referenceRecipe(new PracticeEnv("MoonLandingFromOrbit-v0", { bank, nominal: true }));
+const env = referenceRecipe(new PracticeEnv("orbital_gym/MoonLandingFromOrbit-v0", { bank, nominal: true }));
 let { obs } = env.reset(seed);
 for (let r; !(r = env.step(policy.act(obs))).terminated && !r.truncated; ) obs = r.obs;
 ```

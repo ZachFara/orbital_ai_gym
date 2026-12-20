@@ -8,14 +8,14 @@ import numpy as np
 import orbital_gym
 
 ENV_IDS = (
-    "TwoStageToOrbit-v0",
-    "OrbitAndReturn-v0",
-    "ToMoon-v0",
-    "ToMars-v0",
-    "MoonLandingFromOrbit-v0",
-    "MarsLandingFromOrbit-v0",
-    "ToMoon-v1",
-    "MoonLandingFromOrbit-v1",
+    "orbital_gym/TwoStageToOrbit-v0",
+    "orbital_gym/OrbitAndReturn-v0",
+    "orbital_gym/ToMoon-v0",
+    "orbital_gym/ToMars-v0",
+    "orbital_gym/MoonLandingFromOrbit-v0",
+    "orbital_gym/MarsLandingFromOrbit-v0",
+    "orbital_gym/ToMoon-v1",
+    "orbital_gym/MoonLandingFromOrbit-v1",
 )
 
 
@@ -38,8 +38,8 @@ def test_package_imports_and_registers_every_mission() -> None:
 
 
 def test_practice_id_knobs_and_a_short_episode() -> None:
-    full = gym.make("MoonLandingFromOrbit-v0")
-    easy = gym.make("MoonLandingFromOrbit-v0", level=0.0, site_noise=0.0)
+    full = gym.make("orbital_gym/MoonLandingFromOrbit-v0")
+    easy = gym.make("orbital_gym/MoonLandingFromOrbit-v0", level=0.0, site_noise=0.0)
     full_u: Any = full.unwrapped
     easy_u: Any = easy.unwrapped
     assert easy_u.level == 0.0 and full_u.level == 1.0

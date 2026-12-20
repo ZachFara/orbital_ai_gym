@@ -1,6 +1,6 @@
 """Regenerate tests/golden/replays/*.json.gz: the pilots' full flights (MIT-979).
 
-python tools/update_replays.py [ToMoon-v1 ...]
+python tools/update_replays.py [orbital_gym/ToMoon-v1 ...]
 """
 
 from __future__ import annotations

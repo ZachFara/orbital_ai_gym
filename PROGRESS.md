@@ -10,6 +10,10 @@ launch pad (`EXPERIMENTS.md`). `ToMars-v0` has no RL attempt yet. The
 quality gates are in place with a documented baseline of exceptions for
 pre-existing code (decision 0002); the Cairn burn-down tickets remove them.
 
+MIT-901 (D1 on the two-package layout, supersedes PR #15): metadata for both packages, one `VERSION`
+(`1.0.0.dev0`), ids namespaced as `orbital_gym/...` with no aliases, tag-driven release workflow
+(decision 0015). Publishing (PyPI registration, the tag) is the owner's.
+
 ## Task list (dependency order; one session each)
 
 Done criteria apply in addition to the standing rules: `make check` green,

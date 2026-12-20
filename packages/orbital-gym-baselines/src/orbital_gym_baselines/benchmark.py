@@ -28,19 +28,23 @@ from .rl.wrappers import reference_recipe
 # lands on the site; the direct-descent one is a frozen baseline for the
 # preset site only)
 PILOTS: dict[str, Callable[[Any], Any]] = {
-    "TwoStageToOrbit-v0": Autopilot,
-    "OrbitAndReturn-v0": ReturnAutopilot,
-    "ToMoon-v0": lambda env: MoonAutopilot(env, orbit=True),
-    "ToMars-v0": MarsAutopilot,
-    "ToMoon-v1": lambda env: MoonAutopilot(env, orbit=True),
+    "orbital_gym/TwoStageToOrbit-v0": Autopilot,
+    "orbital_gym/OrbitAndReturn-v0": ReturnAutopilot,
+    "orbital_gym/ToMoon-v0": lambda env: MoonAutopilot(env, orbit=True),
+    "orbital_gym/ToMars-v0": MarsAutopilot,
+    "orbital_gym/ToMoon-v1": lambda env: MoonAutopilot(env, orbit=True),
 }
-SITE_MISSIONS = ("ToMoon-v0", "ToMars-v0", "ToMoon-v1")
-PRACTICE_IDS = ("MoonLandingFromOrbit-v0", "MarsLandingFromOrbit-v0", "MoonLandingFromOrbit-v1")
+SITE_MISSIONS = ("orbital_gym/ToMoon-v0", "orbital_gym/ToMars-v0", "orbital_gym/ToMoon-v1")
+PRACTICE_IDS = (
+    "orbital_gym/MoonLandingFromOrbit-v0",
+    "orbital_gym/MarsLandingFromOrbit-v0",
+    "orbital_gym/MoonLandingFromOrbit-v1",
+)
 # the mission whose orbit-first pilot is the practice id's expert
 PRACTICE_MISSION = {
-    "MoonLandingFromOrbit-v0": "ToMoon-v0",
-    "MoonLandingFromOrbit-v1": "ToMoon-v1",
-    "MarsLandingFromOrbit-v0": "ToMars-v0",
+    "orbital_gym/MoonLandingFromOrbit-v0": "orbital_gym/ToMoon-v0",
+    "orbital_gym/MoonLandingFromOrbit-v1": "orbital_gym/ToMoon-v1",
+    "orbital_gym/MarsLandingFromOrbit-v0": "orbital_gym/ToMars-v0",
 }
 ENV_IDS = (*PILOTS, *PRACTICE_IDS)
 POLICIES = ("random", "autopilot", "ppo")

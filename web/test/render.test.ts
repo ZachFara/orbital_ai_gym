@@ -173,7 +173,7 @@ describe("orbit path and rockets", () => {
   });
 
   it("interpolates between sim steps", () => {
-    const env = makeEnv("TwoStageToOrbit-v0");
+    const env = makeEnv("orbital_gym/TwoStageToOrbit-v0");
     env.reset();
     const prev = { ...env.sim.vehicle };
     for (let i = 0; i < 5; i++) env.step([1, 1, 0]);
