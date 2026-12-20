@@ -25,6 +25,22 @@ jobs:
       - name: make parity (slow golden cases)
         run: make parity
 
+  web:
+    name: web
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm test
+
   commits:
     name: commits
     runs-on: ubuntu-latest

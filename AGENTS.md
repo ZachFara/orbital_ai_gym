@@ -26,6 +26,7 @@ orbital_gym/            the package (presets.py, missions/, rendering.py, autopi
 scripts/                command-line entry points: train, fly, evaluate, autopilot demo, explog
 tests/                  pytest suite (smoke test + one module per mission + rl)
 tools/                  repository tooling run by `make check` (layout, commit-msg)
+web/                    TypeScript port of the environment (Vite, vitest); parity against tests/golden
 docs/decisions/         numbered decision records
 .github/                CI workflow, PR template
 .scratch/               gitignored: the only place for throwaway scripts and notes
