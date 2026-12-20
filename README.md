@@ -311,6 +311,17 @@ holds; the policy has not been trained on them yet (C2).
 | `ToMars-v0`, pilot | `MarsLandingFromOrbit-v0`, pilot |
 | ![ToMars autopilot](docs/media/ToMars_autopilot.gif) | ![Mars landing from orbit by the pilot](docs/media/MarsLandingFromOrbit_autopilot.gif) |
 
+## Developer tools
+
+`scripts/snapshot.py` flies any registered env headless and saves PNG keyframes,
+a 3 x 4 contact sheet and a per-step camera log (view span, blend, focus), to
+judge UI and camera changes without a display. `--pilot random` or
+`--pilot ppo PATH` pick another pilot.
+
+```bash
+python scripts/snapshot.py --env ToMoon-v1 --site 45 --out /tmp/snap   # then open /tmp/snap/sheet.png
+```
+
 ## Spaces
 
 **Action** — `Box(-1, 1, (2,))`, or `(3,)` with `auto_stage=False`:

@@ -92,6 +92,7 @@ def autopilot_policy(env: gym.Env[Any, Any], env_id: str) -> Policy:
         def act(obs: np.ndarray, info: dict[str, Any]) -> np.ndarray:
             return np.asarray(pilot(info), dtype=np.float32)
 
+        act.pilot = pilot  # type: ignore[attr-defined]  # for tools that read pilot.mode
         return act
 
     from .rl.landing import BankEntry
@@ -104,6 +105,7 @@ def autopilot_policy(env: gym.Env[Any, Any], env_id: str) -> Policy:
         out: np.ndarray = u.expert_action(BankEntry({}, 0, 0.0, expert.mode, act=a_env))
         return out
 
+    act_from_orbit.pilot = expert  # type: ignore[attr-defined]
     return act_from_orbit
 
 
