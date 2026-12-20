@@ -98,21 +98,19 @@ Regenerate with `python scripts/benchmark.py --update README.md docs/benchmark.m
 | `orbital_gym/ToMoon-v0` | random | 8 | 0% | -100 | 488 | 39 | crashed 8 |
 | `orbital_gym/ToMoon-v0` | autopilot | 8 | 88% | 3032 | 8444 | 5615 | landed_moon_site 7, landed_moon 1 |
 | `orbital_gym/ToMars-v0` | random | 8 | 0% | -101 | 681 | 66 | crashed 8 |
-| `orbital_gym/ToMars-v0` | autopilot | 8 | 0% | 2121 | 8600 | 16100 | landed_mars 8 |
+| `orbital_gym/ToMars-v0` | autopilot | 8 | 88% | 2341 | 8595 | 15796 | landed_mars_site 7, landed_mars 1 |
 | `orbital_gym/ToMoon-v1` | random | 8 | 0% | -100 | 488 | 39 | crashed 8 |
 | `orbital_gym/ToMoon-v1` | autopilot | 8 | 88% | 3032 | 8448 | 5620 | landed_moon_site 7, landed_moon 1 |
 | `orbital_gym/MoonLandingFromOrbit-v0` | random | 16 | 0% | -143 | 9552 | 711 | crashed 9, window_limit 4, escaped 3 |
 | `orbital_gym/MoonLandingFromOrbit-v0` | autopilot | 16 | 81% | 493 | 8431 | 727 | landed_moon_site 13, landed_moon 3 |
-| `orbital_gym/MoonLandingFromOrbit-v0` | ppo | 16 | 100% | 541 | 7993 | 639 | landed_moon_site 16 |
 | `orbital_gym/MarsLandingFromOrbit-v0` | random | 16 | 0% | -158 | 11167 | 2490 | crashed 9, window_limit 6, escaped 1 |
-| `orbital_gym/MarsLandingFromOrbit-v0` | autopilot | 16 | 0% | 257 | 8609 | 2565 | landed_mars 16 |
+| `orbital_gym/MarsLandingFromOrbit-v0` | autopilot | 16 | 100% | 509 | 8606 | 2761 | landed_mars_site 16 |
 | `orbital_gym/MoonLandingFromOrbit-v1` | random | 16 | 0% | -143 | 9546 | 711 | crashed 9, window_limit 4, escaped 3 |
 | `orbital_gym/MoonLandingFromOrbit-v1` | autopilot | 16 | 81% | 493 | 8435 | 733 | landed_moon_site 13, landed_moon 3 |
 <!-- benchmark:end -->
 
-Read the rows as the state of the ladder, not a leaderboard. **The Mars autopilot row is being fixed (MIT-988):** the
-pilot lands softly every time but about 100 km from a 20 km site, so it scores 0% success and the rows will change. The
-moon pilot lands on the site 7 of 8 times from the pad; the trained moon policy lands 16 of 16 from orbit (the ppo row
+Read the rows as the state of the ladder, not a leaderboard. The Mars pilot lands on its 20 km
+site (the MIT-988 deorbit-lead fix; it was ~100 km off). The moon pilot lands on the site 7 of 8 times from the pad; the trained moon policy lands 16 of 16 from orbit (the ppo row
 needs the reference checkpoint, which is not shipped).
 
 ## Web demo and leaderboard

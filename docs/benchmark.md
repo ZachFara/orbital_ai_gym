@@ -40,14 +40,13 @@ one is not shipped, so a fresh checkout reproduces the random and autopilot rows
 | `orbital_gym/ToMoon-v0` | random | 8 | 0% | -100 | 488 | 39 | crashed 8 |
 | `orbital_gym/ToMoon-v0` | autopilot | 8 | 88% | 3032 | 8444 | 5615 | landed_moon_site 7, landed_moon 1 |
 | `orbital_gym/ToMars-v0` | random | 8 | 0% | -101 | 681 | 66 | crashed 8 |
-| `orbital_gym/ToMars-v0` | autopilot | 8 | 0% | 2121 | 8600 | 16100 | landed_mars 8 |
+| `orbital_gym/ToMars-v0` | autopilot | 8 | 88% | 2341 | 8595 | 15796 | landed_mars_site 7, landed_mars 1 |
 | `orbital_gym/ToMoon-v1` | random | 8 | 0% | -100 | 488 | 39 | crashed 8 |
 | `orbital_gym/ToMoon-v1` | autopilot | 8 | 88% | 3032 | 8448 | 5620 | landed_moon_site 7, landed_moon 1 |
 | `orbital_gym/MoonLandingFromOrbit-v0` | random | 16 | 0% | -143 | 9552 | 711 | crashed 9, window_limit 4, escaped 3 |
 | `orbital_gym/MoonLandingFromOrbit-v0` | autopilot | 16 | 81% | 493 | 8431 | 727 | landed_moon_site 13, landed_moon 3 |
-| `orbital_gym/MoonLandingFromOrbit-v0` | ppo | 16 | 100% | 541 | 7993 | 639 | landed_moon_site 16 |
 | `orbital_gym/MarsLandingFromOrbit-v0` | random | 16 | 0% | -158 | 11167 | 2490 | crashed 9, window_limit 6, escaped 1 |
-| `orbital_gym/MarsLandingFromOrbit-v0` | autopilot | 16 | 0% | 257 | 8609 | 2565 | landed_mars 16 |
+| `orbital_gym/MarsLandingFromOrbit-v0` | autopilot | 16 | 100% | 509 | 8606 | 2761 | landed_mars_site 16 |
 | `orbital_gym/MoonLandingFromOrbit-v1` | random | 16 | 0% | -143 | 9546 | 711 | crashed 9, window_limit 4, escaped 3 |
 | `orbital_gym/MoonLandingFromOrbit-v1` | autopilot | 16 | 81% | 493 | 8435 | 733 | landed_moon_site 13, landed_moon 3 |
 <!-- benchmark:end -->

@@ -78,6 +78,7 @@ class MoonAutopilot(Pilot):
     # constant across sites (one value hits -90..+150 deg
     # on-site) -- it is a property of the descent
     # geometry, so the SAME wait hits any site.
+    DEORBIT_WINDOW = 0.20  # fire once the site's lead is within this of DEORBIT_LEAD
     DEORBIT_PERI = -40_000.0  # burn retrograde until periapsis drops to here, m
 
     env: OrbitalEnv[SiteMission]
@@ -339,7 +340,7 @@ class MoonAutopilot(Pilot):
             theta_v = math.atan2(prel[1], prel[0])
             site_world = moon.angle(e.state.time) + self._site_angle
             ahead = sgn * _wrap_pi(site_world - theta_v)  # +: site ahead of us
-            if 0.0 < ahead <= self.DEORBIT_LEAD:
+            if -self.DEORBIT_WINDOW < _wrap_pi(ahead - self.DEORBIT_LEAD) <= 0.0:
                 self.mode = "deorbit"
             elif peri > 0.5 * self.PARK_ALT and ecc < 0.08:
                 # hold: only trim if the orbit has decayed (tide, sloppy capture)
