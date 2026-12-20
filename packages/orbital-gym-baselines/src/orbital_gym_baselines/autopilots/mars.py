@@ -61,7 +61,10 @@ class MarsAutopilot(MoonAutopilot):
     CAPTURE_ALT = 230_000.0
     PARK_ALT = 150_000.0
     DEORBIT_PERI = -60_000.0
-    DEORBIT_LEAD = 0.20
+    # Net lead, signed: the fall sweeps ~0.05 rad but the site rides the body's
+    # fast orbit ~0.15 rad the same way meanwhile, so fire with the site ~0.10
+    # rad BEHIND (the moon's +0.20 left Mars touching down ~0.29 rad = 100 km short).
+    DEORBIT_LEAD = -0.10
     REPLAN_EVERY = 600.0  # s between free-arrival-time re-plans
     LANDING_RESERVE = 900.0  # s kept before the time limit for the landing
 
