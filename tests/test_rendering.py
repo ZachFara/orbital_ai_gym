@@ -30,7 +30,7 @@ def _frame(env: Any, settle: int = 1) -> np.ndarray:
 
 def _fly_to(env: Any, pilot: Any, stop: Any) -> dict[str, Any]:
     """Keep flying the already-running mission until `stop(info)` holds."""
-    info = env.unwrapped._info()
+    info = env.unwrapped.info()
     while not stop(info):
         _, _, terminated, truncated, info = env.step(pilot(info))
         if terminated or truncated:
@@ -245,7 +245,7 @@ def test_return_flight_points_at_the_pad_dims_the_old_trail_and_glows_on_reentry
     pilot = ReturnAutopilot(env)
     env.render()
     r: Any = env.renderer
-    info, n, glow, pad_label, cut = env._info(), 0, 0.0, None, None
+    info, n, glow, pad_label, cut = env.info(), 0, 0.0, None, None
     while True:
         n += 1
         if n % 10 == 0:
@@ -296,6 +296,6 @@ def test_hud_states_the_objective_and_labels_every_stage() -> None:
     u.render()
     r = u._renderer
     _, _, _, _, _, body = r._soi()
-    phase, goal, _ = r._status(u._info(), "planet", body)
+    phase, goal, _ = r._status(u.info(), "planet", body)
     assert (phase, goal) == ("ON THE PAD", "Reach orbit")
     assert len(u.sim.rocket.stages) == 3

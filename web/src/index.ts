@@ -6,6 +6,7 @@ export * from "./presets";
 export { elements, impactPoint, wrapPi, TWO_PI } from "./kinematics";
 export { ToMoon, ToMars, TouchdownRules } from "./moonMars";
 export { Guidance, conicImpact, type ConicImpact } from "./guidance";
+export { referenceRecipe, ShapedLandingReward, GuidanceChannels, LanderActionFrame, REFERENCE_REWARD, referenceReward, type RewardConfig, type RecipeOptions } from "./recipe";
 export { PracticeEnv, PRACTICE_TASKS, StartBank, parseBank, loadBank, type PracticeOptions } from "./practice";
 export { Generator } from "./rng";
 export { Policy, parsePolicy, loadPolicy, type PolicyHeader } from "./policy";

@@ -40,12 +40,10 @@ def test_package_imports_and_registers_every_mission() -> None:
 
 def test_practice_id_knobs_and_a_short_episode() -> None:
     full = gym.make("MoonLandingFromOrbit-v0")
-    easy = gym.make("MoonLandingFromOrbit-v0", level=0.0, extra_obs=False, site_noise=0.0)
+    easy = gym.make("MoonLandingFromOrbit-v0", level=0.0, site_noise=0.0)
     full_u: Any = full.unwrapped
     easy_u: Any = easy.unwrapped
-    assert full_u.observation_space.shape[0] - easy_u.observation_space.shape[0] == 8  # guidance
     assert easy_u.level == 0.0 and full_u.level == 1.0
-    assert easy_u.throttle_map == "exp" and easy_u.rc.w_miss == 2.0
     # level 0 starts in the last metres before touchdown: engine off ends it fast
     easy.reset(seed=1)
     off = np.array([-1.0, 0.0, 0.0], dtype=np.float32)
