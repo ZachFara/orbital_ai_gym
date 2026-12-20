@@ -5,6 +5,7 @@
  */
 
 import type { CelestialBody } from "../bodies";
+import { Guidance } from "../guidance";
 import { elements, impactPoint } from "../kinematics";
 import { AutoFramer, Camera, edgeMarker, type FrameInput } from "./camera";
 import { clamp, css, fmt, km, mix, type Rect, type RGB } from "./format";
@@ -16,7 +17,7 @@ import type { RenderSource } from "./types";
 
 const SPACE: RGB = [5, 7, 16];
 const SKY: RGB = [96, 154, 209];
-const MARS_SKY: RGB = [176, 124, 96];
+const MARS_SKY: RGB = [208, 162, 130];
 const STAR: RGB = [150, 156, 178];
 const PAD: RGB = [150, 152, 160];
 const PAD_DARK: RGB = [96, 98, 106];
@@ -33,7 +34,7 @@ interface Palette {
 }
 const PAL_LAUNCH: Palette = { ground: [56, 80, 58], dark: [44, 62, 46], edge: [116, 146, 116] };
 const PAL_MOON: Palette = { ground: [128, 132, 144], dark: [98, 102, 114], edge: [184, 190, 204] };
-const PAL_MARS: Palette = { ground: [176, 100, 72], dark: [140, 78, 58], edge: [220, 154, 118] };
+const PAL_MARS: Palette = { ground: [112, 62, 44], dark: [88, 48, 36], edge: [222, 156, 120] };
 
 interface SBody {
   name: string;
@@ -391,7 +392,7 @@ export class Renderer {
     const dx = c.cx - sb.cx;
     const dy = c.cy - sb.cy;
     const a0 = Math.hypot(dx, dy) < 1 ? Math.PI / 2 : Math.atan2(dy, dx);
-    return [a0, Math.min(Math.PI, (1.5 * (this.w / c.ppm)) / radius + 0.06)];
+    return [a0, Math.min(Math.PI, (1.5 * (Math.max(this.w, this.h) / c.ppm)) / radius + 0.06)];
   }
 
   /** Fill everything at or below `radius` about the body centre: a circle, or an arc polygon when huge. */
@@ -485,6 +486,9 @@ export class Renderer {
       lx = (sx - sb.cx) / d;
       ly = (sy - sb.cy) / d;
     }
+    const cr = Math.cos(this.camera.rot);
+    const sr = Math.sin(this.camera.rot);
+    [lx, ly] = [lx * cr - ly * sr, lx * sr + ly * cr]; // light direction on screen
     const g = ctx.createLinearGradient(cx + lx * rpx, cy - ly * rpx, cx - lx * rpx, cy + ly * rpx);
     g.addColorStop(0, "rgba(0,0,10,0)");
     g.addColorStop(0.5, "rgba(0,0,10,0.05)");
@@ -718,14 +722,15 @@ export class Renderer {
     if (d) {
       const [dx, dy] = c.toScreen(d.rx, d.ry);
       if (dx > -200 && dx < this.w + 200 && dy > -200 && dy < this.h + 200) {
-        drawDebris({ ctx, x: dx, y: dy, theta: d.theta, k }, g, Math.max(0, v.stage - 1));
+        drawDebris({ ctx, x: dx, y: dy, theta: d.theta + c.rot, k }, g, Math.max(0, v.stage - 1));
       }
     }
     // reentry glow: a hot streak behind the vehicle, along its velocity
     if (this.glow > 0.02) {
-      const sp = Math.hypot(v.vx, v.vy) || 1;
-      const dirx = -v.vx / sp;
-      const diry = v.vy / sp; // screen y is flipped
+      const [bx, by] = c.toScreen(v.rx - v.vx, v.ry - v.vy); // one second back along the path, on screen
+      const bl = Math.hypot(bx - sx, by - sy) || 1;
+      const dirx = (bx - sx) / bl;
+      const diry = (by - sy) / bl;
       const rpx = Math.max(14, length * k) * (1.2 + 1.8 * this.glow);
       const grad = ctx.createRadialGradient(sx, sy, 0, sx, sy, rpx);
       grad.addColorStop(0, `rgba(255,200,120,${0.85 * this.glow})`);
@@ -751,7 +756,7 @@ export class Renderer {
     }
     const vacuum = 1 - clamp(planet.density(Math.max(0, sit.alt)) / planet.rho0, 0, 1);
     const flicker = 1 + 0.22 * (Math.random() - 0.5);
-    drawRocket({ ctx, x: sx, y: sy, theta: v.theta, k }, g, {
+    drawRocket({ ctx, x: sx, y: sy, theta: v.theta + c.rot, k }, g, {
       stage: v.stage,
       throttle: flight.terminal === null ? v.throttleActual : 0,
       vacuum: soi.body === null ? vacuum : 1 - clamp((soi.body.atmosphere?.density(Math.max(0, sit.alt)) ?? 0) / (soi.body.atmosphere?.rho0 || 1), 0, 1),
@@ -778,11 +783,23 @@ export class Renderer {
 
     // predicted touchdown: the conic's impact point on the surface
     let impact = this.src.impact;
-    if (impact === undefined && soi.body === null && flight.terminal === null && v.airborne && sit.alt > 50 && (info.returning === true || sit.vr < 0)) {
-      const [hit, miss] = impactPoint(planet.mu, planet.radius, v.rx, v.ry, v.vx, v.vy, Math.PI / 2);
-      if (hit) {
-        const a = Math.PI / 2 + miss;
-        impact = { x: planet.radius * Math.cos(a), y: planet.radius * Math.sin(a), missM: planet.radius * Math.abs(miss) };
+    if (impact === undefined && flight.terminal === null && v.airborne && sit.alt > 50 && (info.returning === true || sit.vr < 0)) {
+      if (soi.body === null) {
+        const [hit, miss] = impactPoint(planet.mu, planet.radius, v.rx, v.ry, v.vx, v.vy, Math.PI / 2);
+        if (hit) {
+          const a = Math.PI / 2 + miss;
+          impact = { x: planet.radius * Math.cos(a), y: planet.radius * Math.sin(a), missM: planet.radius * Math.abs(miss) };
+        }
+      } else if (!sit.isStar) {
+        // any other body: Guidance's conic impact, drawn where it meets the (tidally locked) surface
+        const b = soi.body;
+        const site = this.src.siteAngle ?? 0;
+        const g = new Guidance(b, flight.time, v.rx, v.ry, v.vx, v.vy, site, 0, 0);
+        if (g.impact.reaches && Number.isFinite(g.impact.dt)) {
+          const miss = g.actualMiss;
+          const a = b.angle(flight.time) + site + miss / b.radius;
+          impact = { x: soi.cx + b.radius * Math.cos(a), y: soi.cy + b.radius * Math.sin(a), missM: Math.abs(miss) };
+        }
       }
     }
     if (impact) {

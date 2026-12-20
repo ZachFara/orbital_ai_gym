@@ -183,3 +183,23 @@ describe("orbit path and rockets", () => {
     expect(interpolate(prev, cur, 1).ry).toBeCloseTo(cur.ry);
   });
 });
+
+describe("camera rotation", () => {
+  it("a rotated view still round-trips and puts the rotated 'up' on screen-up", () => {
+    const c = new Camera(800, 600);
+    c.cx = 10;
+    c.cy = 20;
+    c.span = 400;
+    c.rot = Math.PI / 2 - 0.3; // surface "up" at world angle 0.3 maps to screen-up
+    const [sx, sy] = c.toScreen(100, -50);
+    const [wx, wy] = c.toWorld(sx, sy);
+    expect(wx).toBeCloseTo(100);
+    expect(wy).toBeCloseTo(-50);
+    const [ux, uy] = c.toScreen(10 + 100 * Math.cos(0.3), 20 + 100 * Math.sin(0.3));
+    expect(ux).toBeCloseTo(400);
+    expect(uy).toBeLessThan(300);
+    const before = c.toWorld(620, 140);
+    c.zoomAbout(620, 140, 3);
+    expect(c.toWorld(620, 140)[0]).toBeCloseTo(before[0], 6);
+  });
+});

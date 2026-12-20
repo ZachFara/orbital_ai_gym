@@ -93,6 +93,9 @@ never the simulation itself; `sourceFromEnv` adapts an `OrbitalEnv`.
   `D` demo, `F` (or the ◎ button) back to the rocket, `+`/`-` zoom, `T` target arrow + touchdown marker.
 - Camera: Auto by default (calm discrete zoom levels, landing close-up). Wheel, drag or pinch switches to
   Manual (zoom about the cursor, ~200 m to system scale, "MANUAL" tag); F glides back and turns Auto on.
-- Waiting on MIT-932: moon/Mars/star drawing and SOI framing are written against `CelestialBody` and the optional
-  `RenderSource` fields (`bodies`, `planetSoi`, `systemOrbitRadii`, `siteAngle`, `target`, `impact`, `legs`);
-  until then the predicted touchdown is computed for the launch planet only.
+- Every mission is flyable: TwoStageToOrbit, OrbitAndReturn, ToMoon-v0/v1, ToMars-v0 and the three practice ids
+  (fly only). "Demo" replays the recorded Python pilot from `tests/golden/replays` (MIT-979), so the dev page
+  shows the whole mission; warp is 10x/40x/160x. `sourceFromEnv` fills the optional `RenderSource` fields
+  (`bodies`, `planetSoi`, `systemOrbitRadii`, `siteAngle`, `target`, `legs`) from the mission.
+- The predicted touchdown comes from `impactPoint` on the launch planet and from `Guidance` (conic impact) on
+  any other body. Landing close-ups rotate the view so the local vertical is screen-up.
