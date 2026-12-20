@@ -29,7 +29,9 @@ os.environ.setdefault("MLFLOW_DISABLE_AGENT_HINT", "1")
 import mlflow
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-TRACKING_URI = "sqlite:///" + os.path.join(REPO, "mlflow.db")  # artifacts: ./mlruns
+# ORBITAL_MLFLOW_DIR points the store (mlflow.db + mlruns) elsewhere, e.g. the main checkout
+STORE = os.environ.get("ORBITAL_MLFLOW_DIR", REPO)
+TRACKING_URI = "sqlite:///" + os.path.join(STORE, "mlflow.db")  # artifacts: ./mlruns
 EXPERIMENT = "moon-landing"
 MD_LOG = os.path.join(REPO, "EXPERIMENTS.md")
 
@@ -38,7 +40,7 @@ def setup(experiment: str = EXPERIMENT) -> None:
     mlflow.set_tracking_uri(TRACKING_URI)
     if mlflow.get_experiment_by_name(experiment) is None:
         mlflow.create_experiment(
-            experiment, artifact_location="file:" + os.path.join(REPO, "mlruns")
+            experiment, artifact_location="file:" + os.path.join(STORE, "mlruns")
         )
     mlflow.set_experiment(experiment)
 
