@@ -46,6 +46,8 @@ while not done:
 print(info["termination"], info["success"], round(info["episode_return"]))  # landed_on_pad True 601
 ```
 
+[![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ZachFara/orbital_ai_gym/blob/master/notebooks/quickstart.ipynb) A notebook walks through the same steps plus a short PPO run and the trained moon lander ([notebooks/quickstart.ipynb](notebooks/quickstart.ipynb); the Colab link works once this is on `master`).
+
 Watch or fly it (needs pygame, from a checkout):
 
 ```bash
@@ -123,6 +125,7 @@ needs the reference checkpoint, which is not shipped).
 - [Environment reference](docs/environments.md): spaces, rewards, terminations, info keys, success per id
 - [Practice ladder](docs/practice-ladder.md) and [benchmark protocol](docs/benchmark.md)
 - [The baselines package](docs/baselines.md): autopilots, `reference_recipe`, the PPO trainer
+- Reference lander model cards: [v0](hub/moon-lander-v0/README.md), [v1](hub/moon-lander-v1/README.md) (the Hugging Face repos are not published yet)
 - [Research notes](docs/research-notes.md): why the rewards and physics are the way they are; [EXPERIMENTS.md](EXPERIMENTS.md), [PROGRESS.md](PROGRESS.md)
 - [Contributing](docs/contributing.md) and the [decision records](docs/decisions/)
 - Packages: [orbital-gym](packages/orbital-gym/README.md), [orbital-gym-baselines](packages/orbital-gym-baselines/README.md)
