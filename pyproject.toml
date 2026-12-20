@@ -118,7 +118,7 @@ include_external_packages = false
 name = "presets and kinematics are the bottom layer"
 type = "forbidden"
 source_modules = ["orbital_gym.presets", "orbital_gym.kinematics"]
-forbidden_modules = ["orbital_gym.bodies", "orbital_gym.guidance", "orbital_gym.missions", "orbital_gym.rendering", "orbital_gym.rl", "orbital_gym.autopilots"]
+forbidden_modules = ["orbital_gym.bodies", "orbital_gym.guidance", "orbital_gym.missions", "orbital_gym.rendering", "orbital_gym.vehicle_art", "orbital_gym.rl", "orbital_gym.autopilots"]
 
 [[tool.importlinter.contracts]]
 name = "bodies and guidance sit on presets and kinematics only"
@@ -135,7 +135,7 @@ forbidden_modules = ["orbital_gym.rl", "orbital_gym.autopilots"]
 [[tool.importlinter.contracts]]
 name = "rendering is a view: duck-typed on the env, imports no mission"
 type = "forbidden"
-source_modules = ["orbital_gym.rendering"]
+source_modules = ["orbital_gym.rendering", "orbital_gym.vehicle_art"]
 forbidden_modules = ["orbital_gym.missions", "orbital_gym.rl", "orbital_gym.autopilots"]
 
 [[tool.importlinter.contracts]]
@@ -147,7 +147,7 @@ forbidden_modules = ["scripts", "tests", "tools"]
 [[tool.importlinter.contracts]]
 name = "autopilots sit above missions and below rl"
 type = "forbidden"
-source_modules = ["orbital_gym.missions", "orbital_gym.rendering", "orbital_gym.presets"]
+source_modules = ["orbital_gym.missions", "orbital_gym.rendering", "orbital_gym.vehicle_art", "orbital_gym.presets"]
 forbidden_modules = ["orbital_gym.autopilots"]
 
 [[tool.importlinter.contracts]]
