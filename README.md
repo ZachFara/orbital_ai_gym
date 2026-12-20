@@ -23,7 +23,7 @@ Not on PyPI yet (the first release is pending). From source:
 git clone https://github.com/ZachFara/orbital_ai_gym && cd orbital_ai_gym
 python -m venv .venv && . .venv/bin/activate
 pip install -e packages/orbital-gym -e packages/orbital-gym-baselines
-pip install pygame          # optional: the viewer (render_mode="human")
+pip install pygame          # optional: the viewer (render_mode="human"; needs a Python with pygame wheels)
 ```
 
 After the first release this becomes `pip install orbital-gym` (the environments; `[render]` adds pygame) and
