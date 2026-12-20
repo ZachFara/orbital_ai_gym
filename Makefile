@@ -7,7 +7,7 @@ PYTEST ?= .venv/bin/pytest
 
 SRC = orbital_gym scripts tests tools
 
-.PHONY: check fmt setup hooks
+.PHONY: check parity fmt setup hooks
 
 # The one check. Pre-commit and CI run exactly this target.
 check:
@@ -18,6 +18,11 @@ check:
 	$(LINT_IMPORTS)
 	$(PY) tools/check_layout.py
 	SDL_VIDEODRIVER=dummy $(PYTEST) -q
+
+# Everything `check` skips: the slow parity cases (Mars, practice envs, reference PPO).
+# CI runs this after `check`.
+parity:
+	SDL_VIDEODRIVER=dummy $(PYTEST) -q -m slow tests/test_parity.py
 
 # Apply the formatter and ruff's safe fixes.
 fmt:
