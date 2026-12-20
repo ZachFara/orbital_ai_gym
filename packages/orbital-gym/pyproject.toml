@@ -26,6 +26,7 @@ keywords = ["gymnasium", "reinforcement-learning", "rocket", "orbital-mechanics"
 dependencies = [
     "gymnasium>=1.0",
     "numpy>=1.24",
+    "typing-extensions>=4.12",  # TypeVar defaults (OrbitalEnv is generic)
 ]
 
 [project.urls]

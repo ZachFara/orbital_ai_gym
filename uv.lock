@@ -4237,6 +4237,7 @@ dependencies = [
     { name = "numpy", version = "2.2.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.11.*'" },
     { name = "numpy", version = "2.5.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "typing-extensions" },
 ]
 
 [package.optional-dependencies]
@@ -4249,6 +4250,7 @@ requires-dist = [
     { name = "gymnasium", specifier = ">=1.0" },
     { name = "numpy", specifier = ">=1.24" },
     { name = "pygame", marker = "extra == 'render'", specifier = ">=2.5" },
+    { name = "typing-extensions", specifier = ">=4.12" },
 ]
 provides-extras = ["render"]
 

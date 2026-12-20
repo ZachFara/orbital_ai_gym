@@ -4,7 +4,11 @@ makes, resets and takes 10 steps."""
 
 from __future__ import annotations
 
+import ast
+import re
 import sys
+from importlib.metadata import files, requires
+from pathlib import Path
 
 import gymnasium as gym
 import numpy as np
@@ -25,3 +29,21 @@ for env_id in ids:
     env.close()
     print("ok", env_id)
 assert "orbital_gym_baselines" not in sys.modules
+
+# every third-party module the installed package imports is declared in its metadata (gymnasium
+# happens to pull in typing_extensions, which would hide a missing declaration from a plain import)
+declared = {
+    re.split(r"[ ;<>=!~\[(]", r)[0].lower().replace("_", "-") for r in requires("orbital-gym") or []
+}
+used = set()
+for f in files("orbital-gym") or []:
+    if f.suffix == ".py":
+        for node in ast.walk(ast.parse(Path(str(f.locate())).read_text())):
+            if isinstance(node, ast.Import):
+                used |= {a.name.split(".")[0] for a in node.names}
+            elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+                used.add(node.module.split(".")[0])
+third = {m.lower().replace("_", "-") for m in used if m not in sys.stdlib_module_names} - {
+    "orbital-gym"
+}
+assert third <= declared, f"imported but not declared: {sorted(third - declared)}"
