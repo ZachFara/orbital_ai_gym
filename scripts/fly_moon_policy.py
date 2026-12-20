@@ -40,7 +40,7 @@ def fly(
     task: str = "moon",
 ):
     env_cls = LANDING_ENVS[task]
-    bank = load_bank(env_cls.TASK.bank_path, env_cls.TASK, verbose=False)
+    bank = load_bank(env_cls.TASK.bank_path)
     env = env_cls(
         bank,
         nominal=True,

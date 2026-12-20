@@ -30,6 +30,9 @@ dev = [
 [tool.setuptools.packages.find]
 include = ["orbital_gym*"]
 
+[tool.setuptools.package-data]
+orbital_gym = ["data/*.npz"]
+
 # ---------------------------------------------------------------------------
 # Quality gates. `make check` runs every tool below; pre-commit and CI run
 # `make check`. Rules may be tightened, never loosened, without a decision

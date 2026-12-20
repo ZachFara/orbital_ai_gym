@@ -118,7 +118,7 @@ from-orbit eval and is meaningless at level 0.1.
 
 ## Guidance channels validated (2026-11-11)
 
-`conic_impact()` in `orbital_gym/rl/moon_landing.py` predicts, from the
+`conic_impact()` in `orbital_gym/rl/landing.py` predicts, from the
 moon-relative state alone, whether the coasting path reaches the surface,
 when, and at what speed (radial/tangential). Checked against brute-force
 engine-off coasting in the simulator across bank states from 5 to 400 steps

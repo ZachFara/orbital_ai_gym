@@ -18,8 +18,8 @@ import gymnasium as gym
 import numpy as np
 
 import orbital_gym  # noqa: F401  (registers the ids)
-from orbital_gym.benchmark import PRACTICE_IDS, make_env, protocol, run_episode
 from orbital_gym.benchmark import autopilot_policy as _autopilot_policy
+from orbital_gym.benchmark import make_env, protocol, run_episode
 
 GOLDEN = Path(__file__).parent / "golden"
 STEPS = 500
@@ -27,18 +27,10 @@ STEPS = 500
 PPO_MODEL = "ppo-zem-v15-polish/best_100pct.zip"
 PPO_SITES = 8
 OBS_TOL = {"rtol": 1e-9, "atol": 1e-12}
-# shortcut: practice banks are rebuilt per machine, so cross-platform comparison is loose; strict everywhere once MIT-898 ships the bank as data
-LOOSE_TOL = {"rtol": 1e-5, "atol": 1e-6}
 RETURN_TOL = {"rtol": 1e-6, "atol": 1e-9}
 
 
 PLATFORM = f"{platform.system()}-{platform.machine()}-numpy{np.__version__}"
-
-
-def obs_tol(env_id: str, golden: dict[str, Any]) -> dict[str, float]:
-    """Strict, unless a practice id's golden came from another platform."""
-    other = golden.get("platform", "").split("-numpy")[0] != PLATFORM.split("-numpy")[0]
-    return LOOSE_TOL if env_id in PRACTICE_IDS and other else OBS_TOL
 
 
 def models_dir() -> Path:

@@ -10,7 +10,7 @@ env = gym.make("ToMars-v0")                    # three stages, a star, a Mars
 env = gym.make("ToMoon-v1")                    # ...on legs: contact limits, 5 s hold
 env = gym.make("TwoStageToOrbit-v0", planet="earth", max_episode_steps=8000)
 
-The practice ladder: a mission's hardest leg on its own, from a cached
+The practice ladder: a mission's hardest leg on its own, from shipped
 expert state, with difficulty knobs and `info["success"]`:
 
 env = gym.make("MoonLandingFromOrbit-v0")             # parking orbit -> site
@@ -94,7 +94,7 @@ register(
     max_episode_steps=None,
     kwargs={"touchdown": TouchdownRules()},
 )
-# The practice ladder (decision 0008): one leg of a mission, from a cached
+# The practice ladder (decision 0008): one leg of a mission, from shipped
 # expert state. The wrapper enforces its own step window.
 register(
     id="MoonLandingFromOrbit-v0",

@@ -33,6 +33,12 @@ PILOTS: dict[str, Callable[[Any], Any]] = {
 }
 SITE_MISSIONS = ("ToMoon-v0", "ToMars-v0", "ToMoon-v1")
 PRACTICE_IDS = ("MoonLandingFromOrbit-v0", "MarsLandingFromOrbit-v0", "MoonLandingFromOrbit-v1")
+# the mission whose orbit-first pilot is the practice id's expert
+PRACTICE_MISSION = {
+    "MoonLandingFromOrbit-v0": "ToMoon-v0",
+    "MoonLandingFromOrbit-v1": "ToMoon-v1",
+    "MarsLandingFromOrbit-v0": "ToMars-v0",
+}
 ENV_IDS = (*PILOTS, *PRACTICE_IDS)
 POLICIES = ("random", "autopilot", "ppo")
 
@@ -97,7 +103,7 @@ def autopilot_policy(env: gym.Env[Any, Any], env_id: str) -> Policy:
 
     from .rl.landing import BankEntry
 
-    expert = u.task.make_pilot(u.env)
+    expert = PILOTS[PRACTICE_MISSION[env_id]](u.env)
     expert.mode = "moon_orbit"  # the pilots' name for "holding the parking orbit"
 
     def act_from_orbit(obs: np.ndarray, info: dict[str, Any]) -> np.ndarray:
