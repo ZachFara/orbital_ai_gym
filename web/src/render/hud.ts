@@ -73,7 +73,7 @@ export const BANNERS: Record<string, [string, RGB]> = {
 };
 
 /** Draws the HUD and appends every panel rect to `taken` so map labels keep clear of it. */
-export function drawHud(ctx: CanvasRenderingContext2D, w: number, h: number, d: HudData, taken: Rect[], actionHint: string): void {
+export function drawHud(ctx: CanvasRenderingContext2D, w: number, h: number, d: HudData, taken: Rect[], actionHint: string, banner = true): void {
   const compact = w < 640;
   const u = compact ? 0.68 : 1;
   const T = COLORS.text;
@@ -133,7 +133,7 @@ export function drawHud(ctx: CanvasRenderingContext2D, w: number, h: number, d: 
     text(ctx, d.phase, bx + bw / 2, byy + 8 * u, 13 * u, d.phaseColor, "center", "700");
     text(ctx, d.goal, bx + bw / 2, byy + 28 * u, 21 * u, T, "center");
     taken.push({ x: bx - 6, y: byy - 6, w: bw + 12, h: 68 * u });
-  } else {
+  } else if (banner) {
     const [msg, color] = BANNERS[d.terminal] ?? [d.terminal.toUpperCase(), T];
     let sub = `return ${fmt(d.episodeReturn, 1)}`;
     if (d.returning && d.padDownrangeM !== null && ["landed", "landed_on_pad", "crashed"].includes(d.terminal)) sub += `   ${km(d.padDownrangeM)} from pad`;
