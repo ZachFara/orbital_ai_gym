@@ -104,3 +104,30 @@ def test_practice_id_is_a_plain_orbital_env_with_a_window() -> None:
     obs, _ = env.reset(options={"handover": True})
     assert (u.sim.vehicle.x, u.sim.vehicle.y) == pos and obs[-1] == pytest.approx(1.0)
     env.close()
+
+
+def test_coast_starts_keep_the_expert_site_below_coast_random_from() -> None:
+    """MIT-993: coast-phase starts below `coast_random_from` keep their own site (a
+    known time to the burn, a bounded window); above the ramp they get the whole window."""
+    from orbital_gym.starts import StartStates
+
+    bank = StartStates.load("mars_v0")
+
+    def coast_share(level: float, **kw: Any) -> tuple[float, float]:
+        s = LandingFromOrbit(bank, level=level, window=5200, site_sigma_max=0.047, seed=3, **kw)
+        entries = [s._sample_entry() for _ in range(2000)]
+        flags = []
+        for e in entries:
+            # `_place` needs an env; the decision is `_random_coast_site` alone
+            flags.append(e.mode == "moon_orbit" and s._random_coast_site())
+        coast = sum(e.mode == "moon_orbit" for e in entries) / len(entries)
+        return coast, sum(flags) / len(entries)
+
+    coast, rand = coast_share(0.75)  # default: every coast start re-randomised
+    assert coast > 0.5 and rand == coast
+    kw = dict(coast_random_from=0.7, coast_random_ramp=0.25)
+    assert coast_share(0.7, **kw)[1] == 0.0
+    coast, rand = coast_share(0.825, **kw)  # halfway up the ramp
+    assert 0.4 * coast < rand < 0.6 * coast
+    coast, rand = coast_share(0.95, **kw)
+    assert rand == coast

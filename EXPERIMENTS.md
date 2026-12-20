@@ -430,4 +430,52 @@ The one miss is site -127.5 deg at 25.9 km (the start already sits inside the de
 - Launched from commit `6fc09bb` (this branch before merging MIT-901/986: old unnamespaced ids and `LandingEnv`-based practice envs; numerics are bit-exact across those refactors). The run keeps its already-imported code; later merges do not affect it.
 - Command (`runs/launch-v2.sh`): `python scripts/train_moon_rl.py --task mars --name mars-ppo-v2 --steps 25000000 --envs 8 --bc-coef 0.05 --std-floor 0.05 --threshold 0.5 --eval-every 1000000 --eval-episodes 48`
 
-Outcome: pending (replace this entry with `python scripts/explog.py` output when it finishes).
+**Outcome (partial, run lost at 6M):** the run died at ~03:41 after its 6M eval, when PR #42 was merged with `--delete-branch` and the helper removed the `mit-988` worktree the run lived in (checkpoints included; the MLflow rows survive). 48-site evals at 1M-6M: on-site 20.8%, 0%, 27.1%, 25%, 6.3%, 0%; curriculum level stuck at 0.65 from 2.7M on (probe 0.25). Same plateau as v1 despite the fixed expert, so it was not relaunched as-is: see mars-ppo-v3.
+
+## 2026-12-20 - MIT-993: why the Mars curriculum stalls at 0.65 (measured)
+
+**Hypothesis (ticket):** at level 0.65 the start window first includes the deorbit burn, so the policy has to learn burn timing at once.
+
+**Verdict: the location is right, the mechanism is not.** The burn is already in the window from level 0.50, and the policy clears 0.50-0.60. What stalls it is the *coast* starts: bank states before the burn (mode `moon_orbit`) get a uniformly re-randomised site, so the policy has to wait for its own burn window (up to an orbit) and then time the burn; the expert's states say nothing about that. The share of such starts grows 6% -> 36% between 0.50 and 0.65 and the policy is ~0% on-site on them, so the gate (a mix average) hits a ceiling of (1 - coast share) x ~0.8.
+
+Bank (`mars_v0`, 31,826 states, 24 flights): coast `moon_orbit` ttl 591-4769, burn `deorbit` ttl 580-676 (~9 steps per flight), powered descent `pdescend` ttl 1-669; `descent_len` 676. Starts as the trainer samples them (20,000 draws per level, `LandingFromOrbit._sample_entry`):
+
+| level | ttl cap | coast (random site) | burn | descent | mean window |
+|---|---|---|---|---|---|
+| 0.45 | 554 | 0% | 0% | 100% | 796 |
+| 0.50 | 646 | 6.0% | 5.2% | 88.8% | 1115 |
+| 0.55 | 669 | 12.8% | 7.1% | 80.1% | 1407 |
+| 0.60 | 693 | 24.8% | 7.4% | 67.8% | 1923 |
+| 0.65 | 716 | 35.9% | 5.7% | 58.4% | 2392 |
+| 0.70 | 1295 | 74.3% | 0.5% | 25.2% | 4049 |
+| 0.80 | 2453 | 86.8% | 0.2% | 13.0% | 4610 |
+| 1.00 | 4769 | 93.2% | 0.1% | 6.7% | 4898 |
+
+v1 `best.zip` through `reference_recipe`, 48 deterministic episodes per level, the trainer's own start sampler (not the 48-site nominal eval):
+
+| level | on-site | crash | window_limit | coast share | on-site on coast starts | on-site on other starts |
+|---|---|---|---|---|---|---|
+| 0.00-0.45 | 60-94% | 0-19% | 0-21% | 0% | - | 60-94% |
+| 0.50 | 75% | 15% | 0% | 17% | 0% | 90% |
+| 0.55 | 62% | 21% | 6% | 21% | 0% | 79% |
+| 0.60 | 58% | 27% | 6% | 25% | 0% | 78% |
+| 0.65 | 54% | 38% | 2% | 33% | 6% | 78% |
+| 0.70 | 19% | 67% | 2% | 77% | 5% | 64% |
+| 0.80 | 10% | 69% | 2% | 88% | 2% | 67% |
+| 1.00 | 6% | 69% | 0% | 94% | 0% | 100% |
+
+No `escaped` anywhere. Failures on coast starts are crashes (33 of 45 at level 1.0; median relative speed 370-610 m/s, median miss ~200 km): the policy *does* burn (median dv ~1000 m/s, never "no burn") but at the wrong orbital phase for the site, and the descent then arrives far from it. Non-coast starts fail rarely (8 crashes, 13 window_limit of 191 at levels >= 0.5). MLflow, train/probe_on_site by level: v1 0.59 (0.50), 0.62 (0.55), 0.40 (0.60), 0.26 (0.65, 2021 probes); v2 0.42, 0.33, 0.30, 0.25 (378 probes); `train/ttl` at 0.65 is 511-513 because most draws are the below-cap half. The cap then jumps 716 -> 1295 at 0.70 (74% coast).
+
+Control: the same v1 policy on coast starts that keep the expert's own site (known time to the burn) gets 30-56% on-site at levels 0.50-0.65 where the random-site starts give 0-6%, without any retraining.
+
+**Fix (this PR):** `LandingFromOrbit(coast_random_from, coast_random_ramp)` (and `TrainConfig`, `--coast-random-from/-ramp`): below `from` a coast start keeps the expert's site (window = ttl + slack, burn a known number of steps away); the share with a re-randomised site ramps 0 -> 1 from `from` to `from + ramp`. Default 0 = always re-randomised, the old behaviour and RNG stream, so goldens, the reference rows and the TS port (`web/src/practice.ts`) are untouched (the knob is training-only; not ported). Test: `tests/test_landing.py::test_coast_starts_keep_the_expert_site_below_coast_random_from`.
+
+## mars-ppo-v3  (`2f91145c`, RUNNING)
+
+**Hypothesis:** with coast starts expert-consistent through level 0.70 and the random-site share ramped in over 0.70-0.95, the policy learns the burn timing on starts where it can be learned before it has to find the burn window itself, and the level passes 0.65. Everything else as v2 (fixed expert, BC 0.05, std floor 0.05, threshold 0.5).
+
+- Started 2026-12-20 04:25 local; PID 49942 (own session), ETA ~06:35 local (v2 ran ~200k steps/min with 8 envs).
+- Durable run directory `/Users/user1/Ark/Development/active/orbital_runs/mit-993` (branch `exp/mit-993-mars-curriculum`, never merged; commit `778a998` = PR commit `997858f`); log `runs/mars-ppo-v3.log`, checkpoints `models/mars-ppo-v3/`; MLflow run `2f91145c1d06413293700ff1e6fea946` (`ORBITAL_MLFLOW_DIR=/Users/user1/Ark/Development/active/orbital_ai_gym`). A 300k smoke (`mars-ppo-v3-smoke`) ran clean first.
+- Command (`runs/launch-v3.sh`): `python scripts/train_moon_rl.py --task mars --name mars-ppo-v3 --steps 25000000 --envs 8 --bc-coef 0.05 --std-floor 0.05 --threshold 0.5 --coast-random-from 0.7 --coast-random-ramp 0.25 --eval-every 1000000 --eval-episodes 48`
+
+Outcome: pending.

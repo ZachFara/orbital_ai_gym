@@ -96,6 +96,8 @@ class TrainConfig:
     state_noise: float = 1.0
     site_noise: float = 1.0
     site_sigma_max: float = 0.04
+    coast_random_from: float = 0.0  # below this level coast starts keep the expert site (0 = never)
+    coast_random_ramp: float = 0.0  # levels over which the re-randomised share ramps 0 -> 1
     sde: bool = False
     sde_freq: int = 8
     bc_epochs: int = 20  # behavior-cloning warm start on the expert bank
@@ -257,6 +259,8 @@ def make_env(
         window_slack=cfg.window_slack,
         cap_mult=cfg.cap_mult,
         site_sigma_max=cfg.site_sigma_max,
+        coast_random_from=cfg.coast_random_from,
+        coast_random_ramp=cfg.coast_random_ramp,
     )
     kwargs.update(overrides)
 

@@ -179,7 +179,12 @@ class LandingFromOrbit:
     the expert's), `state_noise`, `nominal` (every episode starts at
     parking-orbit entry, no noise: the evaluation distribution), `window`
     (steps an episode may take from parking-orbit entry), `site_sigma_max`
-    (rad, cap on the descent-start site offset)."""
+    (rad, cap on the descent-start site offset), `coast_random_from` /
+    `coast_random_ramp` (below level `from` a coast-phase start keeps the
+    expert's own site, so the deorbit burn is a known number of steps away; the
+    share with a uniformly re-randomised site, which must wait for its own burn
+    window, ramps from 0 at `from` to 1 at `from + ramp`; the default 0 = always
+    re-randomised, the original behaviour and RNG stream)."""
 
     def __init__(
         self,
@@ -193,6 +198,8 @@ class LandingFromOrbit:
         window_slack: int = 400,
         cap_mult: float = 1.0,
         site_sigma_max: float,
+        coast_random_from: float = 0.0,
+        coast_random_ramp: float = 0.0,
         seed: int | None = None,
     ) -> None:
         self.starts = starts
@@ -204,6 +211,8 @@ class LandingFromOrbit:
         self.site_noise = site_noise
         self.site_sigma_max = site_sigma_max
         self.nominal = nominal
+        self.coast_random_from = coast_random_from
+        self.coast_random_ramp = coast_random_ramp
         self.rng = np.random.default_rng(seed)
         self.t = 0
         self.cap = window  # this episode's window
@@ -248,6 +257,13 @@ class LandingFromOrbit:
         cands = by_ttl[int(ttls[idx])]
         return cands[self.rng.integers(len(cands))]
 
+    def _random_coast_site(self) -> bool:
+        """Whether this coast-phase start gets a re-randomised site (see the class doc)."""
+        if self.coast_random_from <= 0.0:
+            return True  # no draw: the original RNG stream
+        frac = (self.level - self.coast_random_from) / max(self.coast_random_ramp, 1e-9)
+        return frac >= 1.0 or (frac > 0.0 and self.rng.random() < frac)
+
     def _place(self, u: OrbitalEnv[SiteMission]) -> None:
         """Restore a start state (plus noise) and choose the site."""
         if self.nominal:
@@ -259,9 +275,9 @@ class LandingFromOrbit:
             e = self._sample_entry()
             restore(u, e.snap)
             self.start_ttl = e.ttl
-            self.start_in_orbit = e.mode == "moon_orbit"
+            self.start_in_orbit = e.mode == "moon_orbit" and self._random_coast_site()
             lam = self.level
-            if e.mode == "moon_orbit":
+            if self.start_in_orbit:
                 site = self.rng.uniform(-math.pi, math.pi)
             else:
                 # off-nominal site: a diversion whose size grows with level

@@ -301,6 +301,8 @@ def _landing(
     window_slack: int = 400,
     cap_mult: float = 1.0,
     site_sigma_max: float | None = None,
+    coast_random_from: float = 0.0,
+    coast_random_ramp: float = 0.0,
     seed: int | None = None,
     render_mode: str | None = None,
     starts: StartStates | str | None = None,
@@ -319,6 +321,8 @@ def _landing(
         window_slack=window_slack,
         cap_mult=cap_mult,
         site_sigma_max=sigma_default if site_sigma_max is None else site_sigma_max,
+        coast_random_from=coast_random_from,
+        coast_random_ramp=coast_random_ramp,
         seed=seed,
     )
     env: OrbitalEnv[SiteMission] = make(
