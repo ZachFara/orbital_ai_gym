@@ -71,6 +71,10 @@ export class Renderer {
   actionHint = "";
   /** Pixels at the bottom the host page covers (its own controls); HUD and buttons stay above it. */
   bottomInset = 0;
+  /** Draw the end-of-flight banner (a host with its own end screen turns it off). */
+  banner = true;
+  /** Clock zero for the HUD (a practice run starts mid-mission, but its t should start at 0). */
+  timeOffset = 0;
   private ctx: CanvasRenderingContext2D;
   private w = 960;
   private h = 720;
@@ -883,7 +887,7 @@ export class Renderer {
       apo: soi.body === null ? num("apoapsis") : sit.apo,
       peri: soi.body === null ? num("periapsis") : sit.peri,
       dvRemaining: num("dvRemaining"),
-      time: num("time"),
+      time: num("time") - this.timeOffset,
       stage: v.stage,
       stageCount: rocket.stages.length,
       episodeReturn: flight.episodeReturn,
@@ -894,7 +898,7 @@ export class Renderer {
       returning: info.returning === true,
       padDownrangeM: typeof info.padDownrange === "number" ? info.padDownrange : null,
     };
-    drawHud(this.ctx, this.w, this.h - this.bottomInset, data, [], this.actionHint);
+    drawHud(this.ctx, this.w, this.h - this.bottomInset, data, [], this.actionHint, this.banner);
   }
 
   private status(soi: Soi): [string, string, RGB] {
@@ -933,7 +937,7 @@ export class Renderer {
       const msg = compact ? "MANUAL \u00b7 tap \u25ce" : "MANUAL \u00b7 F to follow the rocket";
       const tw = textWidth(ctx, msg, 13, "700") + 20;
       const x = compact ? 10 : this.w - tw - 54;
-      const y = (compact ? this.h - 100 : this.h - 38) - this.bottomInset;
+      const y = (compact ? this.h - 120 : this.h - 38) - this.bottomInset;
       panel(ctx, x, y, tw, 26, 0.75);
       text(ctx, msg, x + tw / 2, y + 6, 13, [255, 190, 80], "center", "700");
     }
@@ -942,7 +946,8 @@ export class Renderer {
     const nice = [1, 2, 5].flatMap((m) => [-1, 0, 1, 2, 3, 4, 5, 6, 7, 8].map((e) => m * 10 ** e)).sort((a, b) => a - b).find((m) => m * ppm >= 60) ?? 1e9;
     const px = nice * ppm;
     const x0 = this.w < 640 ? 10 : this.w / 2 - px / 2;
-    const y0 = this.h - 18 - this.bottomInset;
+    // on a phone the objective panel sits bottom-left: keep the scale bar above it
+    const y0 = this.h - (this.w < 640 ? 84 : 18) - this.bottomInset;
     ctx.strokeStyle = css(COLORS.dim);
     ctx.lineWidth = 1.5;
     ctx.beginPath();
