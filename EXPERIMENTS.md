@@ -353,3 +353,39 @@ Checkpoint `models/ppo-v1-legs-ft2/best.zip` under the v1 landing rules (legs: 5
 curriculum and evaluations are in MLflow (`python scripts/explog.py show ppo-v1-legs-ft2`).
 Recorded automatically when the run ended; the diagnosis line above is the
 run's own summary and may need the owner's reading of the curves.
+
+## 2026-12-20 01:04 - mars-ppo-v1  (`a651fdd5`, FINISHED)
+
+**Hypothesis:** Mars from the moon v15 recipe unchanged except task=mars (body-scaled reward, 5,200-step window incl. a possible full-orbit deorbit wait, BC+anchor on the 31.6k-state Mars autopilot bank, fresh init: no moon warm start since the policy was trained on moon-scaled observations/rewards and the BC pretrain already seeds a Mars-scaled init). Expect the curriculum to climb slower than the moon (longer ttl up to 4,744 vs the moon bank, thin atmosphere, bigger site 20 km) but reach a useful level; open question is whether deorbit timing is learnable. Capped at 5 envs while other agents run tests on this Mac; throughput may rise once they finish.
+
+**Outcome:** level reached 0.65; final on-site 12%, soft 72%, crash 6%, median miss 59.0 km, 16,000,000 steps in 141 min
+
+**Diagnosis:** level history: 332k:0.15, 870k:0.20, 1100k:0.25, 1715k:0.30, 1996k:0.35, 2329k:0.40, 2406k:0.45, 2483k:0.50, 3302k:0.55, 3532k:0.60, 5555k:0.65, then nothing for 10.4M steps. Read from the MLflow curves (`a651fdd5`), the log and the 48-site table below:
+
+- The gate stalled, not the learning rate. The advance probe (24 deterministic episodes, threshold 80%) cleared 83-96% up to level 0.60 and then sat at 17-37% on-site from 5.6M to 16M (train/probe_on_site, 2M-step means 0.28, 0.25, 0.27, 0.18, 0.31). Training crash rate rose from 21% (level 0.5) to 43-59% at 0.65 and was still 28% at the end; the on-site rate fell 64% -> 21-25%. Level 0.65 is a start ~510 steps before touchdown (train/ttl 510-519), where the descent is no longer a short-horizon correction from an expert state.
+- The policy never left the anchor. Exploration std sat on its 0.20 floor from 2M steps on (the moon's v13 recipe; the moon only dropped it to 0.05 in the polish run), BC loss was flat at 0.011-0.012 for 14M steps and the BC anchor stayed at 0.2. The Mars expert itself lands ~100 km from the site on every one of the 48 sites (autopilot row: 0% on-site, 100% soft, miss 94-106 km, a constant, not a scatter), so the 31.6k-state bank and the anchor pull the policy toward a descent that misses a 20 km site by 5 site radii. The moon expert missed by 7 km on an 8 km site, so the same anchor was harmless there. The checkpoints land 45-135 km off, i.e. between the expert's miss and the site. (Cause of the expert's constant offset not yet located; measure before assuming.)
+- Evaluation noise is the 16-episode sample (one episode = 6%) on top of a policy whose failure modes swap between checkpoints: 0-31% on-site and 0-81% crash at consecutive 0.5M evals. Nothing about the policy is stable: std at the floor, a 20% on-site policy that is a coin flip on whether a given site crashes.
+- Per-site failure modes, same 48 sites (table above): `best` crashes 16/48, all at 27-423 m/s relative speed on two arcs of sites (-180..-157 and +82..+172): the retro burn is mistimed or too weak, after which the lander plunges. `final` crashes only 4/48 but ends in `window_limit` on 11/48 sites (-180..-165 and +120..+172): it never fires the deorbit within the window (rel 33-666 m/s, native return ~0), which is the long-wait case the moon polish also found; those starts have ttl > 2000 steps and the curriculum, stuck at 0.65 (ttl ~510), never trains them. Fuel is not the limit (dv 1.8-5.5 km/s of ~11.7 km/s, no fuel terminations).
+
+Both checkpoints and the autopilot flown over the same 48 sites (`scripts/train_moon_rl.py --task mars --eval 48 --model <ckpt>`; the autopilot is `MarsAutopilot` from parking-orbit entry, `nominal=True`, seed 12345):
+
+| policy | on-site | soft | crash | window_limit | median miss | median rel speed |
+|---|---|---|---|---|---|---|
+| `best.zip` | 25% (12/48) | 67% (32/48) | 33% (16/48) | 0 | 83.3 km | 12.0 m/s |
+| `final.zip` | 12% (6/48) | 69% (33/48) | 8% (4/48) | 23% (11/48) | 55.3 km | 10.8 m/s |
+| MarsAutopilot | 0% | 100% | 0% | 0 | 99.8 km | 1.0 m/s |
+
+(`soft` counts landed_mars and landed_mars_site.) The refactored code (packages/, `reference_recipe`) reproduces the old-code per-site outcomes line for line for both checkpoints (identical termination, relative speed, miss, dv and native return on all 48 sites), so no recipe change was needed for Mars; the 52-dim observation is the native 44 + guidance channels.
+
+**Next experiment (proposed, not launched):**
+1. Measure the expert's ~100 km constant offset first (signed along-track miss of the autopilot per site, and of the bank's touchdown states vs their `site` field). If it is an aiming bias, fix the expert (or relabel the bank's site to where it touched down) before any more training: 0% on-site experts cannot teach an on-site policy.
+2. Then rerun with the anchor off or decayed (`--bc-coef` 0.2 -> 0.05 by level 0.5) and `--std-floor` 0.05, since the anchor is the only thing holding the policy at the expert's miss.
+3. Gate the curriculum on what blocks it: lower `--threshold` to 0.5 for Mars or step the level by ttl instead of 0.05 so the long-wait starts (ttl > 2000) enter the mix before level 1.0; oversample them (the moon polish note proposed the same).
+4. Evaluate on 48 sites every 1M steps instead of 16 every 0.5M, so a 6% step is not the headline.
+5. More envs (this run was capped at 5 while other jobs ran, 16M steps in 141 min): 8+ envs and 25M steps once 1-3 are in.
+
+**Key metrics:** final/level=0.65, final/on_site=0.125, final/soft=0.719, final/crash=0.0625, final/timeout=0.219, final/miss_km_med=59, final/rel_med=6.45, final/dv_mean=3.11e+03, final/native=211, final/full_mission=2.07e+03
+
+Checkpoints `models/mars-ppo-v1/{best,last,final}.zip` (+ `_vecnorm.pkl`; gitignored,
+held in the `mit-919` worktree). Trained on the pre-0012 code (recipe baked into the task env, not wrappers);
+`MarsLandingFromOrbit-v0` + `reference_recipe(env)` flies them unchanged.
