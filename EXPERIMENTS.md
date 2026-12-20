@@ -424,7 +424,7 @@ The one miss is site -127.5 deg at 25.9 km (the start already sits inside the de
 
 **Hypothesis:** v1 never left its anchor because the expert it was anchored to missed the site by 5 site radii. With the expert fixed (47/48 on-site), the same recipe plus a weaker anchor (BC coef 0.2 -> 0.05), a lower exploration floor (std 0.20 -> 0.05) and an easier curriculum gate (threshold 0.8 -> 0.5) should clear the stall at level 0.65 and put the policy on the site. Long-wait starts are already oversampled by the bank sampler (half of the starts are drawn from the newest 15% of the level's ttl band), so no flag was added. 48-site eval every 1M steps.
 
-- Started: 2026-12-20 03:11 local; PID 61623 (own session, survives the shell); expected finish ~07:15 (25M steps at ~100k steps/min under load; v1 did 16M in 141 min on 5 envs).
+- Started: 2026-12-20 03:11 local; PID 61623 (own session, survives the shell); expected finish ~05:20 local (3.4M steps after 17 min, ~200k steps/min).
 - Log: `runs/mars-ppo-v2.log` in the `mit-988` worktree (`/Users/user1/Ark/Development/active/orbital_wt/mit-988`; the log prints at each eval). Checkpoints `models/mars-ppo-v2/` in that worktree.
 - MLflow run `a2a99165f34d4ec8ad784d800e4f2e46` in the main store (`ORBITAL_MLFLOW_DIR=/Users/user1/Ark/Development/active/orbital_ai_gym`). A 300k-step smoke run (`mars-ppo-v2-smoke`, `023e5d0e`) ran clean first.
 - Launched from commit `6fc09bb` (this branch before merging MIT-901/986: old unnamespaced ids and `LandingEnv`-based practice envs; numerics are bit-exact across those refactors). The run keeps its already-imported code; later merges do not affect it.
