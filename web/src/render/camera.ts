@@ -15,12 +15,17 @@ export interface Frame {
   cx: number;
   cy: number;
   span: number;
+  /** View rotation (rad): world is turned counter-clockwise by this much on screen. Landing close-ups use it to put "up" up. */
+  rot?: number;
 }
+
+const wrapAngle = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
 
 export class Camera {
   cx = 0;
   cy = 0;
   span = 1500;
+  rot = 0;
   mode: CameraMode = "auto";
   maxSpan = 1e9;
   private frameSet = false;
@@ -41,12 +46,20 @@ export class Camera {
 
   toScreen(x: number, y: number): [number, number] {
     const k = this.ppm;
-    return [(x - this.cx) * k + this.w / 2, -(y - this.cy) * k + this.h / 2];
+    const dx = x - this.cx;
+    const dy = y - this.cy;
+    const c = Math.cos(this.rot);
+    const s = Math.sin(this.rot);
+    return [(dx * c - dy * s) * k + this.w / 2, -(dx * s + dy * c) * k + this.h / 2];
   }
 
   toWorld(sx: number, sy: number): [number, number] {
     const k = this.ppm;
-    return [(sx - this.w / 2) / k + this.cx, -(sy - this.h / 2) / k + this.cy];
+    const rx = (sx - this.w / 2) / k;
+    const ry = -(sy - this.h / 2) / k;
+    const c = Math.cos(this.rot);
+    const s = Math.sin(this.rot);
+    return [rx * c + ry * s + this.cx, -rx * s + ry * c + this.cy];
   }
 
   private clampSpan(s: number): number {
@@ -58,17 +71,18 @@ export class Camera {
     this.mode = "manual";
     const [wx, wy] = this.toWorld(sx, sy);
     this.span = this.clampSpan(this.span / factor);
-    const k = this.ppm;
-    this.cx = wx - (sx - this.w / 2) / k;
-    this.cy = wy + (sy - this.h / 2) / k;
+    const [wx2, wy2] = this.toWorld(sx, sy);
+    this.cx += wx - wx2;
+    this.cy += wy - wy2;
   }
 
   /** Drag the view by a screen delta (the world follows the finger). Switches to Manual. */
   panBy(dxPx: number, dyPx: number): void {
     this.mode = "manual";
-    const k = this.ppm;
-    this.cx -= dxPx / k;
-    this.cy += dyPx / k;
+    const [ax, ay] = this.toWorld(this.w / 2, this.h / 2);
+    const [bx, by] = this.toWorld(this.w / 2 - dxPx, this.h / 2 - dyPx);
+    this.cx += bx - ax;
+    this.cy += by - ay;
   }
 
   /** Forget the current framing: the next update snaps (new flight). */
@@ -88,6 +102,7 @@ export class Camera {
       this.cx = target.cx;
       this.cy = target.cy;
       this.span = this.clampSpan(target.span);
+      this.rot = target.rot ?? 0;
       this.frameSet = true;
       this.lastTarget = { ...target };
       return;
@@ -103,6 +118,7 @@ export class Camera {
     this.cy = target.cy + (this.cy - prev.cy) * decay;
     const lsOff = (Math.log(this.span) - Math.log(prev.span)) * Math.exp(-dt / 0.55);
     this.span = this.clampSpan(Math.exp(Math.log(target.span) + lsOff));
+    this.rot = (target.rot ?? 0) + wrapAngle(this.rot - (prev.rot ?? 0)) * Math.exp(-dt / 0.7);
     this.lastTarget = { ...target };
   }
   private lastTarget: Frame | null = null;
@@ -182,6 +198,8 @@ export class AutoFramer {
       cx: lerp(inp.rx + inp.up[0] * bias, fx, m),
       cy: lerp(inp.ry + inp.up[1] * bias, fy, m),
       span,
+      // landing close-up: turn the view so the local vertical is screen-up
+      rot: this.landing && this.blend < 0.5 ? Math.PI / 2 - Math.atan2(inp.up[1], inp.up[0]) : 0,
     };
   }
 }

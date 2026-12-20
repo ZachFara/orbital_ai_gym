@@ -30,7 +30,7 @@ export const reliefAmplitude = (radius: number): number => Math.max(25, Math.min
  */
 export function ridgeHeight(seed: number, arc: number, amp: number, layer = 0, flatAt: readonly number[] = []): number {
   const s = seed + layer * 7919;
-  const n = 0.6 * noise(s, arc / 1900) + 0.3 * noise(s + 1, arc / 620) + 0.1 * noise(s + 2, arc / 170);
+  const n = 0.5 * noise(s, arc / 1900) + 0.28 * noise(s + 1, arc / 620) + 0.14 * noise(s + 2, arc / 170) + 0.08 * noise(s + 3, arc / 45);
   let flat = 1;
   for (const f of flatAt) flat = Math.min(flat, Math.min(1, Math.max(0, (Math.abs(arc - f) - 120) / 500)));
   return amp * n * (1 - 0.35 * layer) * flat;
