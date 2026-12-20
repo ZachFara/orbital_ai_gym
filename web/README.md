@@ -84,8 +84,7 @@ The pygbag spike (MIT-908) is removed; decision 0013 keeps the record.
 
 ## Viewer (MIT-933)
 
-`npm run dev` serves a dev page: mission picker (TwoStageToOrbit, OrbitAndReturn), keyboard flight, a scripted
-demo pilot (`src/demo/autopilot.ts`, lands OrbitAndReturn on the pad) and 5x/20x/80x time warp. The canvas
+`npm run dev` serves the app (`?dev` adds a mission picker to the in-run bar). The canvas
 renderer lives in `src/render/` and reads a `RenderSource` (public FlightState + what the mission publishes),
 never the simulation itself; `sourceFromEnv` adapts an `OrbitalEnv`.
 
@@ -99,6 +98,27 @@ never the simulation itself; `sourceFromEnv` adapts an `OrbitalEnv`.
   (`bodies`, `planetSoi`, `systemOrbitRadii`, `siteAngle`, `target`, `legs`) from the mission.
 - The predicted touchdown comes from `impactPoint` on the launch planet and from `Guidance` (conic impact) on
   any other body. Landing close-ups rotate the view so the local vertical is screen-up.
+
+## The trained lander in the browser (MIT-910)
+
+`scripts/export_policy.py <ckpt.zip> <out.bin.gz>` writes the SB3 PPO actor (`mlp_extractor.policy_net.*`,
+`action_net.*`, float32) with a JSON header: source checkpoint and sha256, activation (tanh), action box and
+the VecNormalize observation stats if the run used them (neither shipped checkpoint does: `norm_obs=False`,
+only rewards were normalised). `src/policy` runs the deterministic action in float64: MLP, mean, clip to the
+box (SB3 does nothing else; the moon-frame adapter is already in `PracticeEnv`).
+
+```ts
+const policy = await loadPolicy("data/policy_moon_v0.bin.gz");
+const env = new PracticeEnv("MoonLandingFromOrbit-v0", { bank, nominal: true });
+let { obs } = env.reset(seed);
+for (let r; !(r = env.step(policy.act(obs))).terminated && !r.truncated; ) obs = r.obs;
+```
+
+Files (raw / gzip): `policy_moon_v0.bin.gz` (ppo-zem-v15-polish/best_100pct) 308 KB / 286 KB,
+`policy_moon_v1.bin.gz` (ppo-v1-legs-ft2/best) 310 KB / 288 KB. `test/gen_policy.py` records torch actions from
+real flights and the Python outcomes of the 8 nominal seeds into `test/policy_{v0,v1}.json`;
+`test/policy.test.ts` checks actions to 1e-5 (measured 3.1e-7 / 3.5e-7) and that the TS env + policy lands the
+same 8 seeds with the same termination and step count as Python.
 
 ## Full-mission replays (MIT-979)
 
