@@ -99,3 +99,45 @@ never the simulation itself; `sourceFromEnv` adapts an `OrbitalEnv`.
   (`bodies`, `planetSoi`, `systemOrbitRadii`, `siteAngle`, `target`, `legs`) from the mission.
 - The predicted touchdown comes from `impactPoint` on the launch planet and from `Guidance` (conic impact) on
   any other body. Landing close-ups rotate the view so the local vertical is screen-up.
+
+## Full-mission replays (MIT-979)
+
+`test/replay.test.ts` flies the Python pilots' whole flights (`tests/golden/replays/<id>.json.gz`: float32
+actions, a trace every 50 steps of obs, cumulative reward and key state, and the outcome; made by
+`tools/update_replays.py`, checked in Python by `tests/test_replays.py`) at the preset site (angle 0).
+The outcome matches exactly for all five: same termination and step count.
+
+| id | outcome (steps) | max abs | max rel (abs(want) > 1e-6) | bound used (rtol / atol) |
+| --- | --- | --- | --- | --- |
+| TwoStageToOrbit-v0 | time_limit, in orbit (4000) | 1.6e-8 | 1.9e-13 | 1e-9 / 1e-6 |
+| OrbitAndReturn-v0 | landed_on_pad (2212) | 3.3e-8 | 4.1e-12 | 1e-9 / 1e-6 |
+| ToMoon-v0 | landed_moon_site (6157) | 3.7e-5 | 3.2e-6 | 1e-5 / 1e-4 |
+| ToMoon-v1 | landed_moon_site (6162) | 3.7e-5 | 9.2e-7 | 1e-5 / 1e-4 |
+| ToMars-v0 | landed_mars (15296) | 4.1e-6 | 4.8e-4 | 1e-5 / 1e-4 |
+
+The float32 obs are bit-identical to Python until the last descent (about 6000 of ToMoon's steps, 15000 of
+ToMars's), where they differ by 4e-9 relative. The larger numbers are float64 state fields on cancellation-prone
+values (apoapsis, periapsis) in the final steps; the Mars 4.8e-4 relative is an apoapsis of a few metres with
+4e-6 absolute error. The Mars pilot lands on Mars but not on the site at angle 0 (`landed_mars`, success false),
+as in the golden autopilot rows. No port bug was found.
+
+## The trained lander in the browser (MIT-910)
+
+`scripts/export_policy.py <ckpt.zip> <out.bin.gz>` writes the SB3 PPO actor (`mlp_extractor.policy_net.*`,
+`action_net.*`, float32) with a JSON header: source checkpoint and sha256, activation (tanh), action box and
+the VecNormalize observation stats if the run used them (neither shipped checkpoint does: `norm_obs=False`,
+only rewards were normalised). `src/policy` runs the deterministic action in float64: MLP, mean, clip to the
+box (SB3 does nothing else; the moon-frame adapter is already in `PracticeEnv`).
+
+```ts
+const policy = await loadPolicy("data/policy_moon_v0.bin.gz");
+const env = new PracticeEnv("MoonLandingFromOrbit-v0", { bank, nominal: true });
+let { obs } = env.reset(seed);
+for (let r; !(r = env.step(policy.act(obs))).terminated && !r.truncated; ) obs = r.obs;
+```
+
+Files (raw / gzip): `policy_moon_v0.bin.gz` (ppo-zem-v15-polish/best_100pct) 308 KB / 286 KB,
+`policy_moon_v1.bin.gz` (ppo-v1-legs-ft2/best) 310 KB / 288 KB. `test/gen_policy.py` records torch actions from
+real flights and the Python outcomes of the 8 nominal seeds into `test/policy_{v0,v1}.json`;
+`test/policy.test.ts` checks actions to 1e-5 (measured 3.1e-7 / 3.5e-7) and that the TS env + policy lands the
+same 8 seeds with the same termination and step count as Python.

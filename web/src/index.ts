@@ -8,3 +8,4 @@ export { ToMoon, ToMars, TouchdownRules } from "./moonMars";
 export { Guidance, conicImpact, type ConicImpact } from "./guidance";
 export { PracticeEnv, PRACTICE_TASKS, StartBank, parseBank, loadBank, type PracticeOptions } from "./practice";
 export { Generator } from "./rng";
+export { Policy, parsePolicy, loadPolicy, type PolicyHeader } from "./policy";
