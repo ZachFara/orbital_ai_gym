@@ -38,6 +38,10 @@ include = ["orbital_gym*"]
 # and an entry is deleted the moment its file passes.
 # ---------------------------------------------------------------------------
 
+[tool.pytest.ini_options]
+markers = ["slow: parity cases that take tens of seconds (Mars, practice-env banks); run by `make parity` and CI"]
+addopts = "-m 'not slow'"
+
 [tool.ruff]
 line-length = 100
 target-version = "py310"
