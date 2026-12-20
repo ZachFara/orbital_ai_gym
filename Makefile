@@ -24,8 +24,7 @@ check:
 parity:
 	SDL_VIDEODRIVER=dummy $(PYTEST) -q -m slow tests/test_parity.py tests/test_replays.py
 
-# Build both wheels and prove the env package stands alone: install only the
-# orbital-gym wheel in a clean venv and run every id for 10 steps.
+# Build both wheels and sdists; smoke the orbital-gym wheel alone in a clean venv, then with the baselines.
 wheels:
 	tools/wheel_smoke.sh
 

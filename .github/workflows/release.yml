@@ -1,0 +1,64 @@
+name: release
+
+# Runs on a version tag only (vX.Y.Z, vX.Y.ZrcN, vX.Y.Z.devN...). Builds the sdists and wheels of
+# orbital-gym and orbital-gym-baselines, publishes both to PyPI through trusted publishing, then
+# attaches them to a GitHub release. Decision 0015.
+on:
+  push:
+    tags: ["v[0-9]*"]
+
+jobs:
+  check:
+    uses: ./.github/workflows/check.yml
+
+  build:
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install uv
+        run: pip install uv
+      - name: The tag is the VERSION of both packages
+        run: |
+          python tools/set_version.py > /dev/null
+          git diff --exit-code -- packages
+          test "v$(cat VERSION)" = "${GITHUB_REF_NAME}" || { echo "tag ${GITHUB_REF_NAME} != VERSION $(cat VERSION)"; exit 1; }
+      - name: Build both packages and smoke the wheels in a clean environment
+        run: DIST_DIR="$PWD/dist" tools/wheel_smoke.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+  pypi:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      # one upload of all four files, so both packages go out together; the owner registers
+      # this repository, release.yml and the environment as trusted publisher for each project first
+      - uses: pypa/gh-action-pypi-publish@release/v1
+
+  github-release:
+    needs: pypi
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true

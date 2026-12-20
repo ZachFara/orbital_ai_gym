@@ -16,6 +16,9 @@ changes such as landing legs and a touchdown hold.
 - Constructor knobs may be added with defaults that reproduce the
   registered behaviour exactly.
 
+- Since decision 0015 every id is registered under the `orbital_gym/`
+  namespace (`orbital_gym/ToMoon-v1`); the names above are written without it.
+
 ## Consequences
 
 - Benchmark tables stay comparable over time.

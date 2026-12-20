@@ -13,20 +13,10 @@ import orbital_gym  # noqa: F401  (registers the ids)
 for mod in ("orbital_gym_baselines", "pygame", "stable_baselines3"):
     assert mod not in sys.modules, f"{mod} must not be needed"
 
-ids = sorted(
-    i
-    for i in gym.registry
-    if i.split("-v")[0]
-    in {
-        "TwoStageToOrbit",
-        "OrbitAndReturn",
-        "ToMoon",
-        "ToMars",
-        "MoonLandingFromOrbit",
-        "MarsLandingFromOrbit",
-    }
-)
-assert len(ids) >= 8, ids
+ids = sorted(i for i in gym.registry if i.startswith("orbital_gym/"))
+assert len(ids) == 8, ids
+# the un-namespaced ids are gone (no aliases)
+assert "ToMoon-v1" not in gym.registry
 for env_id in ids:
     env = gym.make(env_id)
     env.reset(seed=0)
