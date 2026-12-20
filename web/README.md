@@ -99,3 +99,24 @@ never the simulation itself; `sourceFromEnv` adapts an `OrbitalEnv`.
   (`bodies`, `planetSoi`, `systemOrbitRadii`, `siteAngle`, `target`, `legs`) from the mission.
 - The predicted touchdown comes from `impactPoint` on the launch planet and from `Guidance` (conic impact) on
   any other body. Landing close-ups rotate the view so the local vertical is screen-up.
+
+## Full-mission replays (MIT-979)
+
+`test/replay.test.ts` flies the Python pilots' whole flights (`tests/golden/replays/<id>.json.gz`: float32
+actions, a trace every 50 steps of obs, cumulative reward and key state, and the outcome; made by
+`tools/update_replays.py`, checked in Python by `tests/test_replays.py`) at the preset site (angle 0).
+The outcome matches exactly for all five: same termination and step count.
+
+| id | outcome (steps) | max abs | max rel (abs(want) > 1e-6) | bound used (rtol / atol) |
+| --- | --- | --- | --- | --- |
+| TwoStageToOrbit-v0 | time_limit, in orbit (4000) | 1.6e-8 | 1.9e-13 | 1e-9 / 1e-6 |
+| OrbitAndReturn-v0 | landed_on_pad (2212) | 3.3e-8 | 4.1e-12 | 1e-9 / 1e-6 |
+| ToMoon-v0 | landed_moon_site (6157) | 3.7e-5 | 3.2e-6 | 1e-5 / 1e-4 |
+| ToMoon-v1 | landed_moon_site (6162) | 3.7e-5 | 9.2e-7 | 1e-5 / 1e-4 |
+| ToMars-v0 | landed_mars (15296) | 4.1e-6 | 4.8e-4 | 1e-5 / 1e-4 |
+
+The float32 obs are bit-identical to Python until the last descent (about 6000 of ToMoon's steps, 15000 of
+ToMars's), where they differ by 4e-9 relative. The larger numbers are float64 state fields on cancellation-prone
+values (apoapsis, periapsis) in the final steps; the Mars 4.8e-4 relative is an apoapsis of a few metres with
+4e-6 absolute error. The Mars pilot lands on Mars but not on the site at angle 0 (`landed_mars`, success false),
+as in the golden autopilot rows. No port bug was found.
