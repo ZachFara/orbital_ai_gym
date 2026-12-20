@@ -42,6 +42,7 @@ from stable_baselines3.common.vec_env import (
 from torch.nn import functional as F
 
 from .wrappers import (
+    LANDING_PILOTS,
     REFERENCE_GAMMA,
     REFERENCE_REWARD,
     PracticeControls,
@@ -90,6 +91,7 @@ class TrainConfig:
     rule_slack_step: float = 1.0  # m/s taken back per advance, before the level moves
     throttle_map: str = "exp"
     extra_obs: bool = True  # the zero-effort guidance channels
+    phase_obs: bool = False  # + the expert's deorbit-burn phase channels (needs extra_obs)
     window: int = 0  # steps per episode from orbit entry; 0 = the task's own
     window_slack: int = 400
     cap_mult: float = 1.0
@@ -274,7 +276,11 @@ def recipe(env: gym.Env[Any, Any], cfg: TrainConfig) -> gym.Env[Any, Any]:
     """`reference_recipe` with the run's research knobs, plus the curriculum knobs."""
     return PracticeControls(
         reference_recipe(
-            env, reward=cfg.reward, throttle_map=cfg.throttle_map, extra_obs=cfg.extra_obs
+            env,
+            reward=cfg.reward,
+            throttle_map=cfg.throttle_map,
+            extra_obs=cfg.extra_obs,
+            phase_pilot=LANDING_PILOTS[cfg.task] if cfg.phase_obs else None,
         )
     )
 
@@ -612,6 +618,7 @@ def widened_model(cfg: TrainConfig, algo: type[PPO], ckpt: PPO, vec: VecEnv) -> 
     policy starts out flying exactly as before. The new channels are
     the ones the mission appends to its observation, which sit right
     before the wrapper's own tail (time left, guidance)."""
+    assert not cfg.phase_obs, "the phase channels are appended last: widening does not place them"
     old_shape, new_shape = ckpt.observation_space.shape, vec.observation_space.shape
     assert old_shape is not None and new_shape is not None
     old_n, new_n = int(old_shape[0]), int(new_shape[0])

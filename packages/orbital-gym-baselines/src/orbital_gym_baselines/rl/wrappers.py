@@ -28,8 +28,13 @@ import numpy as np
 from gymnasium import spaces
 from orbital_gym.env import OrbitalEnv
 from orbital_gym.guidance import Guidance
+from orbital_gym.kinematics import TWO_PI, elements
 from orbital_gym.missions.base import SiteMission
 from orbital_gym.starts import LandingFromOrbit, StartEntry, rel_speed
+
+from ..autopilots import MarsAutopilot, MoonAutopilot
+
+LANDING_PILOTS: dict[str, type[MoonAutopilot]] = {"moon": MoonAutopilot, "mars": MarsAutopilot}
 
 
 def _site_angle(env: OrbitalEnv[SiteMission]) -> float:
@@ -188,18 +193,61 @@ class ShapedLandingReward(gym.Wrapper[Any, Any, Any, Any]):
 
 class GuidanceChannels(gym.ObservationWrapper[Any, Any, Any]):
     """Appends the eight zero-effort guidance channels (`Guidance.channels`)
-    to the observation."""
+    to the observation.
 
-    def __init__(self, env: gym.Env[Any, Any]) -> None:
+    `phase_pilot` (a pilot class, `LANDING_PILOTS[body]`) adds `N_PHASE` more: when the
+    expert would burn to deorbit for the current site, read from the pilot's
+    own trigger (`deorbit_phase_error`). Coast starts re-randomise the site, so
+    nothing else in the observation says when the burn window opens."""
+
+    N_PHASE = 4
+    PHASE_T_SCALE = 3600.0  # s; ~one orbit (Mars parking orbit: 3.3 ks)
+    PHASE_MAX_ECC = 0.2  # the parking orbit's own (< 0.08) with margin
+
+    def __init__(
+        self, env: gym.Env[Any, Any], phase_pilot: type[MoonAutopilot] | None = None
+    ) -> None:
         super().__init__(env)
         self.u = practice_env(env)
+        self.phase_pilot = phase_pilot
         n = int(env.observation_space.shape[0]) + Guidance.N_CHANNELS  # type: ignore[index]
+        n += self.N_PHASE if phase_pilot is not None else 0
         self.observation_space = spaces.Box(-20.0, 20.0, (n,), np.float32)
+
+    def phase_channels(self, g: Guidance) -> np.ndarray[Any, Any]:
+        """[phase error / pi, time to the burn window / 3600 s, window passed
+        this orbit, coasting in the parking orbit]; all zero once the craft is
+        burning or descending (periapsis below the surface) or not in orbit.
+        The phase error is the pilot's: 0 at the burn point, burning while in
+        (-DEORBIT_WINDOW, 0]; the time is 0 inside the window, else until it
+        next opens (the craft gains on the site at `rate`)."""
+        pilot = self.phase_pilot
+        assert pilot is not None
+        body = g.body
+        peri, _apo, energy, ecc = elements(body.mu, body.radius, g.px, g.py, g.wx, g.wy)
+        if not g.in_soi or peri <= 0.0 or ecc >= self.PHASE_MAX_ECC:
+            return np.zeros(self.N_PHASE)
+        h = g.px * g.wy - g.py * g.wx
+        sgn = 1.0 if h >= 0.0 else -1.0
+        err = pilot.deorbit_phase_error(body, (g.px, g.py), sgn, g.t, g.site_angle)
+        passed = err <= -pilot.DEORBIT_WINDOW
+        # err falls at the craft's mean motion less the site's (the body's) rate;
+        # the mean, not the instantaneous, rate: the orbit is a little eccentric
+        n = math.sqrt(body.mu / (-0.5 * body.mu / energy) ** 3)
+        rate = n - sgn * g.rotation_rate
+        wait = 0.0  # in the window
+        if passed or err > 0.0:
+            wait = (err + TWO_PI if passed else err) / max(rate, 1e-6)
+        t = min(wait / self.PHASE_T_SCALE, 2.0)
+        return np.array([err / math.pi, t, float(passed), 1.0])
 
     def observation(self, observation: np.ndarray[Any, Any]) -> np.ndarray[Any, Any]:
         u = self.u
         guidance = Guidance.from_state(u.mission.target_body, u.state, _site_angle(u))
-        return np.concatenate([observation, guidance.channels()])
+        parts = [observation, guidance.channels()]
+        if self.phase_pilot is not None:
+            parts.append(self.phase_channels(guidance))
+        return np.concatenate(parts).astype(observation.dtype, copy=False)
 
 
 class LanderActionFrame(gym.ActionWrapper[Any, Any, Any]):
@@ -304,6 +352,7 @@ def reference_recipe(
     reward: RewardConfig | None = None,
     throttle_map: str = "exp",
     extra_obs: bool = True,
+    phase_pilot: type[MoonAutopilot] | None = None,
 ) -> gym.Env[Any, Any]:
     """The training aids of the reference result (ppo-zem-v15) around a
     practice env, in the order that reproduces its observations, actions and
@@ -311,7 +360,7 @@ def reference_recipe(
     their defaults are the reference."""
     env = ShapedLandingReward(env, reward)
     if extra_obs:
-        env = GuidanceChannels(env)
+        env = GuidanceChannels(env, phase_pilot)
     return LanderActionFrame(env, throttle_map)
 
 
