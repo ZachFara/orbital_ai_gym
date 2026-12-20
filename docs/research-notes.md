@@ -74,8 +74,8 @@ force model out of the planet's influence and prices the rest with a
 free-arrival-time Lambert solve, firing when burn plus correction is
 cheap), Lambert midcourse corrections aimed at a 150 km periapsis, capture
 into a parking orbit, a timed deorbit and the moon pilot's powered
-descent. It lands at ~1 m/s about 100 km from the site with ~3 km/s to
-spare, in ~15,300 steps (the site miss is being fixed, MIT-988).
+descent. It lands at ~1 m/s on the site (MIT-988 deorbit-lead fix; it was
+~100 km off) with ~3 km/s to spare, in ~15,500 steps.
 
 **OrbitAndReturn** is the boomerang mission, in two phases with an
 irreversible switch:
