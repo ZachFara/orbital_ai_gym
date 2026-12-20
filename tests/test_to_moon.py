@@ -9,14 +9,14 @@ IDLE = np.array([-1.0, 0.0, 0.0], dtype=np.float32)  # throttle 0, hold attitude
 SPIN = np.array([-1.0, 0.0, 1.0], dtype=np.float32)  # throttle 0, point at horizon
 
 
-def test_registered_id_and_obs_size():
+def test_registered_id_and_obs_size() -> None:
     env = gym.make("ToMoon-v0")
     obs, _ = env.reset()
     assert obs.shape == (30,)
     env.close()
 
 
-def test_moon_rails_are_keplerian():
+def test_moon_rails_are_keplerian() -> None:
     """The on-rails period must match Kepler for the orbit radius. Anything
     else makes the moon-relative frame non-inertial: a lander fights a
     phantom v^2/r - mu/r^2 force (the old arbitrary 7200 s period put
@@ -26,11 +26,13 @@ def test_moon_rails_are_keplerian():
     import math
 
     env = to_moon()
-    kepler = 2.0 * math.pi * math.sqrt(env.mission.target_body.rails.radius**3 / env.sim.planet.mu)
-    assert env.mission.target_body.rails.period == pytest.approx(kepler, rel=1e-9)
+    rails = env.mission.target_body.rails
+    assert rails is not None
+    kepler = 2.0 * math.pi * math.sqrt(rails.radius**3 / env.sim.planet.mu)
+    assert rails.period == pytest.approx(kepler, rel=1e-9)
 
 
-def test_turn_penalty_is_inherited():
+def test_turn_penalty_is_inherited() -> None:
     env = to_moon()
     env.reset()
     total = 0.0
@@ -40,7 +42,7 @@ def test_turn_penalty_is_inherited():
     assert total == pytest.approx(-5.0 * env.mission.turn_penalty * env.sim.step_duration, rel=1e-6)
 
 
-def test_orbit_progress_requires_stable_orbit():
+def test_orbit_progress_requires_stable_orbit() -> None:
     env = to_moon()
     env.reset()
     p = env.sim.planet
@@ -52,7 +54,7 @@ def test_orbit_progress_requires_stable_orbit():
     assert info["orbit_progress"] == pytest.approx(0.0, abs=1e-12)
 
 
-def test_moon_extra_acceleration_is_nonzero():
+def test_moon_extra_acceleration_is_nonzero() -> None:
     env = to_moon()
     env.reset()
     ax, ay = env.sim.extra_acceleration(
@@ -61,7 +63,7 @@ def test_moon_extra_acceleration_is_nonzero():
     assert abs(ax) + abs(ay) > 0.0
 
 
-def test_soi_frame_switch_and_impact_predictor():
+def test_soi_frame_switch_and_impact_predictor() -> None:
     """Inside the SOI, info's elements must go moon-relative, the escape
     guard must stay quiet (on a fast-railed moon a braking lander is
     outright planet-hyperbolic; the guard used to fire "escaped" moments
@@ -100,7 +102,7 @@ def test_soi_frame_switch_and_impact_predictor():
     assert info["termination"] == "crashed"  # free fall from 5 km is ~300 m/s
 
 
-def test_moon_autopilot_soft_lands_on_the_moon():
+def test_moon_autopilot_soft_lands_on_the_moon() -> None:
     """The scripted pilot flies the full profile on the "moon" rocket:
     hold, transfer, retro braking, and a soft touchdown. It lands well off
     the site -- putting it ON the site is the learning problem

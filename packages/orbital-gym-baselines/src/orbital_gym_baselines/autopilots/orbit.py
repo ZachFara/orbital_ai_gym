@@ -5,6 +5,7 @@ reentry and landing burn back onto the pad."""
 from __future__ import annotations
 
 import math
+from typing import Any
 
 import numpy as np
 from orbital_gym.env import OrbitalEnv
@@ -28,7 +29,7 @@ class Autopilot(Pilot):
     def __init__(self, env: OrbitalEnv):
         super().__init__(env)
 
-    def __call__(self, info: dict) -> np.ndarray:
+    def __call__(self, info: dict[str, Any]) -> np.ndarray:
         p = self.env.sim.planet
         alt, apo, peri, vr = info["altitude"], info["apoapsis"], info["periapsis"], info["vr"]
         cutoff = p.space_altitude
@@ -76,7 +77,7 @@ class Autopilot(Pilot):
 
         return self._act(pitch, throttle, info)
 
-    def _act(self, pitch: float, throttle: float, info: dict) -> np.ndarray:
+    def _act(self, pitch: float, throttle: float, info: dict[str, Any]) -> np.ndarray:
         env = self.env
         if env.attitude_control:
             # pitch is elevation above the local horizon, so the desired
@@ -110,7 +111,7 @@ class ReturnAutopilot(Autopilot):
         super().__init__(env)
         self.lead = lead
 
-    def __call__(self, info: dict) -> np.ndarray:
+    def __call__(self, info: dict[str, Any]) -> np.ndarray:
         if self.mode in ("ascend", "coast", "insert"):
             action = super().__call__(info)
             if self.mode != "done":

@@ -6,11 +6,13 @@ for a parking-orbit capture at the target."""
 from __future__ import annotations
 
 import math
+from typing import Any
 
 import numpy as np
 from orbital_gym.env import OrbitalEnv
 from orbital_gym.kinematics import TWO_PI
 from orbital_gym.kinematics import wrap_pi as _wrap_pi
+from orbital_gym.missions.to_mars import MarsMission
 
 from .base import LocalState
 from .lambert import lambert
@@ -63,19 +65,23 @@ class MarsAutopilot(MoonAutopilot):
     REPLAN_EVERY = 600.0  # s between free-arrival-time re-plans
     LANDING_RESERVE = 900.0  # s kept before the time limit for the landing
 
-    def __init__(self, env: OrbitalEnv):
+    env: OrbitalEnv[MarsMission]
+
+    def __init__(self, env: OrbitalEnv[MarsMission]) -> None:
         super().__init__(env, divert=False, orbit=False)
         self.v_inf_target = 0.0
         self.depart_dv = 0.0
         self.depart_dv0 = 0.0
         self.t_arrival = 0.0
         self._mcc_spent = 0.0
-        self._cruise_dv0 = None
+        self._cruise_dv0: float | None = None
         self._last_plan = -1e9
         self._aim_offset = (0.0, 0.0)
-        self.plan_log = []
+        self.plan_log: list[tuple[float, float, float]] = []
 
-    def _gap_from_state(self, x, y, vx, vy, t0: float, dv: float = 0.0):
+    def _gap_from_state(
+        self, x: float, y: float, vx: float, vy: float, t0: float, dv: float = 0.0
+    ) -> tuple[float, float] | None:
         """Arrival phase gap of the heliocentric conic through (x, y, vx, vy)
         at time t0: the target's angle when the conic next crosses the
         target's orbit radius minus the conic's angle there (negative: the
@@ -104,7 +110,7 @@ class MarsAutopilot(MoonAutopilot):
         nu_now = math.copysign(math.acos(max(-1.0, min(1.0, (pp / rn - 1.0) / ecc))), rv)
         nu2 = math.acos(max(-1.0, min(1.0, (pp / r2 - 1.0) / ecc)))  # outbound crossing
 
-        def mean_anom(nu):
+        def mean_anom(nu: float) -> float:
             E = 2.0 * math.atan2(
                 math.sqrt(1.0 - ecc) * math.sin(nu / 2.0), math.sqrt(1.0 + ecc) * math.cos(nu / 2.0)
             )
@@ -116,7 +122,9 @@ class MarsAutopilot(MoonAutopilot):
         theta_arr = math.atan2(y, x) + sgn * ((nu2 - nu_now) % TWO_PI)
         return _wrap_pi(e.mission.target_body.angle(t0 + t2) - theta_arr), t2
 
-    def _departure_solution(self, r, v):
+    def _departure_solution(
+        self, r: np.ndarray, v: np.ndarray
+    ) -> tuple[float, float, float] | None:
         """Cheapest departure available from the rocket's CURRENT position:
         (v_inf, gap). For each hyperbolic excess speed the outgoing asymptote
         follows from where the rocket is (burn now, at periapsis of the
@@ -164,7 +172,9 @@ class MarsAutopilot(MoonAutopilot):
                 best = (v_inf, gap, t_dep + t2)
         return best
 
-    def _plan_arrival(self, state=None, now=None):
+    def _plan_arrival(
+        self, state: tuple[float, float, float, float] | None = None, now: float | None = None
+    ) -> tuple[float, float] | None:
         """Free-arrival-time Lambert targeting: scan arrival times between
         ten minutes from `now` and the latest the landing still fits, keep
         the one whose transfer needs the smallest burn from the given
@@ -180,7 +190,7 @@ class MarsAutopilot(MoonAutopilot):
         for k in range(48):
             t_arr = now + 600.0 + (t_max - now - 600.0) * k / 47.0
             sol = lambert(
-                e.mission.star.mu, (x, y), e.mission.target_body.rails.position(t_arr), t_arr - now
+                e.mission.star.mu, (x, y), self._target_rails.position(t_arr), t_arr - now
             )
             if sol is None:
                 continue
@@ -189,7 +199,7 @@ class MarsAutopilot(MoonAutopilot):
                 best = (t_arr, mag)
         return best
 
-    def _tidal(self, rx: float, ry: float, t: float):
+    def _tidal(self, rx: float, ry: float, t: float) -> tuple[float, float]:
         """Star + target tidal acceleration in the planet frame at time t
         (the env's own formulation, with explicit time for look-ahead)."""
         e = self.env
@@ -207,7 +217,9 @@ class MarsAutopilot(MoonAutopilot):
             ay += dy * inv - by * invb
         return ax, ay
 
-    def _propagate(self, rx, ry, vx, vy, t, horizon: float, dt: float = 2.0):
+    def _propagate(
+        self, rx: float, ry: float, vx: float, vy: float, t: float, horizon: float, dt: float = 2.0
+    ) -> tuple[float, float, float, float, float]:
         """Coast in the planet frame under planet gravity + tides until
         `horizon` seconds pass or the rocket is 3 planet-SOI out."""
         mu, lim = self.env.sim.planet.mu, 3.0 * self.env.sim.planet_soi
@@ -225,7 +237,7 @@ class MarsAutopilot(MoonAutopilot):
                 break
         return rx, ry, vx, vy, t
 
-    def _plan_departure(self, r, v):
+    def _plan_departure(self, r: np.ndarray, v: np.ndarray) -> tuple[float, float, float] | None:
         """Simulate-ahead departure planning. Patched conics are useless
         here -- the star's tide does ~1 km/s of work during the climb-out --
         so for a grid of prograde burns applied NOW, coast the full force
@@ -250,24 +262,23 @@ class MarsAutopilot(MoonAutopilot):
                 best = (dv, total, plan[0])
         return best
 
-    def _aim_point(self, t_arr: float):
+    def _aim_point(self, t_arr: float) -> tuple[float, float]:
         """Target position at arrival, offset sideways by the impact parameter
         that gives a periapsis at AIM_PERI for the approach velocity the
         Lambert transfer would arrive with (two-pass: solve to the centre,
         read the arrival velocity, offset, re-solve on the caller's side)."""
-        e = self.env
-        mx, my = e.mission.target_body.rails.position(t_arr)
+        mx, my = self._target_rails.position(t_arr)
         return mx + self._aim_offset[0], my + self._aim_offset[1]
 
-    def _update_aim_offset(self, t_arr: float):
+    def _update_aim_offset(self, t_arr: float) -> None:
         e = self.env
         x, y, _vx, _vy = e.mission.rocket_helio(e.sim)
         t_go = t_arr - e.state.time
-        sol = lambert(e.mission.star.mu, (x, y), e.mission.target_body.rails.position(t_arr), t_go)
+        sol = lambert(e.mission.star.mu, (x, y), self._target_rails.position(t_arr), t_go)
         if sol is None:
             return
         a = e.mission.target_body.angle(t_arr)
-        sp = e.mission.target_body.rails.rate * e.mission.target.orbit_radius
+        sp = self._target_rails.rate * e.mission.target.orbit_radius
         mvx, mvy = -sp * math.sin(a), sp * math.cos(a)
         wx, wy = sol[1][0] - mvx, sol[1][1] - mvy  # target-relative arrival velocity
         v_inf = max(50.0, math.hypot(wx, wy))
@@ -278,13 +289,13 @@ class MarsAutopilot(MoonAutopilot):
         ux, uy = wx / v_inf, wy / v_inf
         self._aim_offset = (b * uy, -b * ux)
 
-    def _cruise_gap(self, dv: float = 0.0):
+    def _cruise_gap(self, dv: float = 0.0) -> tuple[float, float] | None:
         x, y, vx, vy = self.env.mission.rocket_helio(self.env.sim)
         return self._gap_from_state(x, y, vx, vy, self.env.state.time, dv)
 
     # -- the mode machine -------------------------------------------------------
 
-    def _departure_ready(self, s: LocalState, info: dict) -> None:
+    def _departure_ready(self, s: LocalState, info: dict[str, Any]) -> None:
         """Simulate-ahead planning every 20 s; depart when burn plus the
         predicted correction is cheap enough."""
         env = self.env
@@ -298,7 +309,7 @@ class MarsAutopilot(MoonAutopilot):
             self.plan_log.append((env.state.time, plan[2], plan[1]))
             self.mode = "depart"
 
-    def _transfer(self, s: LocalState, info: dict) -> np.ndarray:
+    def _transfer(self, s: LocalState, info: dict[str, Any]) -> np.ndarray:
         """Departure burn, Lambert-corrected cruise, orbit-first capture at the
         target, then the moon pilot's deorbit and powered descent."""
         env = self.env

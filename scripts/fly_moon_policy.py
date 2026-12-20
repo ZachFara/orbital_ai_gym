@@ -19,6 +19,7 @@ import argparse
 import math
 import os
 import sys
+from typing import Any
 
 import numpy as np
 
@@ -30,7 +31,7 @@ from stable_baselines3 import PPO
 
 
 def fly(
-    model,
+    model: PPO,
     site_deg: float,
     extra_obs: bool = True,
     throttle_map: str = "exp",
@@ -38,7 +39,7 @@ def fly(
     video: str | None = None,
     every: int = 4,
     task: str = "moon",
-):
+) -> dict[str, Any]:
     practice = LANDING_ENVS[task](
         None,
         nominal=True,
@@ -47,7 +48,7 @@ def fly(
     )
     env = reference_recipe(practice, throttle_map=throttle_map, extra_obs=extra_obs)
     u = practice.env
-    frames = []
+    frames: list[Any] = []
     # 1. the scripted prefix, from the pad, in the raw env
     u.reset(options={"site_angle": math.radians(site_deg)})
     for i, a in enumerate(practice.bank.prefix_actions):
@@ -86,7 +87,7 @@ def fly(
     )
 
 
-def save_video(path: str, frames: list, fps: int = 20) -> None:
+def save_video(path: str, frames: list[Any], fps: int = 20) -> None:
     """Write the frames as a GIF (imageio) or a video file such as .mp4
     (moviepy, the encoder behind gymnasium's RecordVideo), by extension."""
     if path.lower().endswith(".gif"):
@@ -100,7 +101,7 @@ def save_video(path: str, frames: list, fps: int = 20) -> None:
     print(f"wrote {path} ({len(frames)} frames)")
 
 
-def main():
+def main() -> None:
     ap = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )

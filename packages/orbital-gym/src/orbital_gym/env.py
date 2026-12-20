@@ -35,18 +35,23 @@ publishes `state` (a `FlightState`, rebuilt after every reset and step).
 from __future__ import annotations
 
 import math
-from typing import Any, ClassVar
+from typing import Any, ClassVar, Generic
 
 import gymnasium as gym
 import numpy as np
 from gymnasium import spaces
+from typing_extensions import TypeVar
 
 from .missions.base import Mission
 from .simulation import Simulation
 from .state import FlightState
 
+# The mission is the env's one type parameter, so `to_mars().mission` is a MarsMission.
+# Covariant (the mission is only read); a bare `OrbitalEnv` means any Mission.
+M_co = TypeVar("M_co", bound=Mission, covariant=True, default=Mission)
 
-class OrbitalEnv(gym.Env[np.ndarray[Any, Any], np.ndarray[Any, Any]]):
+
+class OrbitalEnv(gym.Env[np.ndarray[Any, Any], np.ndarray[Any, Any]], Generic[M_co]):
     metadata = {  # noqa: RUF012
         "render_modes": ["human", "rgb_array"],
         "render_fps": 30,
@@ -56,7 +61,7 @@ class OrbitalEnv(gym.Env[np.ndarray[Any, Any], np.ndarray[Any, Any]]):
     def __init__(
         self,
         sim: Simulation,
-        mission: Mission,
+        mission: M_co,
         *,
         attitude_control: bool = True,
         hover_control: bool = False,

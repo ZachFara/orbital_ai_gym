@@ -87,7 +87,7 @@ class Pilot:
 
     def _accel_avail(self, info: dict[str, Any]) -> float:
         """Thrust acceleration available at the mass reported in info."""
-        return self.env.sim.rocket.stages[self.env.state.stage].thrust / info["mass"]
+        return float(self.env.sim.rocket.stages[self.env.state.stage].thrust / info["mass"])
 
     def _accel_now(self) -> float:
         """Thrust acceleration available at the env's current mass."""

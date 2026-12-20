@@ -45,7 +45,7 @@ def two_stage_to_orbit(
     attitude_control: bool = True,
     hover_control: bool = False,
     render_mode: str | None = None,
-) -> OrbitalEnv:
+) -> OrbitalEnv[OrbitMission]:
     planet_p, rocket_p = _planet_and_rocket(planet, rocket)
     sim = Simulation(
         planet_p,
@@ -95,7 +95,7 @@ def orbit_and_return(
     attitude_control: bool = True,
     hover_control: bool = False,
     render_mode: str | None = None,
-) -> OrbitalEnv:
+) -> OrbitalEnv[ReturnMission]:
     planet_p, rocket_p = _planet_and_rocket(planet, rocket)
     sim = Simulation(
         planet_p,
@@ -153,7 +153,7 @@ def to_moon(
     hover_control: bool = False,
     render_mode: str | None = None,
     touchdown: TouchdownRules | None = None,
-) -> OrbitalEnv:
+) -> OrbitalEnv[MoonMission]:
     planet_p = PLANETS[planet] if isinstance(planet, str) else planet
     if moon is None:
         moon = MOONS.get(planet_p.name, MOONS["easy"])
@@ -228,7 +228,7 @@ def to_mars(
     attitude_control: bool = True,
     hover_control: bool = False,
     render_mode: str | None = None,
-) -> OrbitalEnv:
+) -> OrbitalEnv[MarsMission]:
     planet_p, rocket_p = _planet_and_rocket(planet, rocket)
     system_p = SYSTEMS[system] if isinstance(system, str) else system
     bodies, frame, planet_soi = mars_system(planet_p, system_p, target_phase0)
