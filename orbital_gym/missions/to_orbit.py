@@ -82,26 +82,79 @@ import gymnasium as gym
 import numpy as np
 from gymnasium import spaces
 
+from ..bodies import CelestialBody, CircularRails
 from ..kinematics import TWO_PI as TWO_PI
 from ..kinematics import elements as _elements
 from ..kinematics import wrap_pi as _wrap_pi
-from ..presets import G0, PLANETS, ROCKETS, Planet, Rocket, total_delta_v
+from ..presets import PLANETS, ROCKETS, Planet, Rocket
+from ..simulation import Simulation
 from ..state import FlightState
+from ..touchdown import TouchdownRules
+
+__all__ = ["TWO_PI", "TwoStageToOrbitEnv", "_elements", "_wrap_pi"]
 
 
-class TwoStageToOrbitEnv(gym.Env):
-    metadata: ClassVar[dict[str, Any]] = {"render_modes": ["human", "rgb_array"], "render_fps": 30}
+class _Fwd:
+    """An env attribute that lives on the Simulation. Keeps the old private
+    names (`_rx`, `_fuel`, ...) working for the missions and tools that still
+    read them; MIT-897 moves those readers to `env.sim` and `env.state`."""
+
+    def __init__(self, *path: str) -> None:
+        self.path = path
+
+    def _owner(self, env: Any) -> Any:
+        obj = env.sim
+        for name in self.path[:-1]:
+            obj = getattr(obj, name)
+        return obj
+
+    def __get__(self, env: Any, _owner_type: Any = None) -> Any:
+        if env is None:
+            return self
+        return getattr(self._owner(env), self.path[-1])
+
+    def __set__(self, env: Any, value: Any) -> None:
+        setattr(self._owner(env), self.path[-1], value)
+
+
+class TwoStageToOrbitEnv(gym.Env):  # type: ignore[type-arg,unused-ignore]
+    metadata = {"render_modes": ["human", "rgb_array"], "render_fps": 30}  # noqa: RUF012
     # the terminations that count as the mission accomplished (info["success"])
     SUCCESS: ClassVar[tuple[str, ...]] = ("orbit",)
     OBS_SIZE = 9  # subclasses that append observations override this
     HOVER_K = 3.0  # hover_control action gain: a[0]=+-1 is exp(+-3) ~ 20x/0.05x hover
-    # class defaults so one state builder serves every mission
-    bodies: Sequence[Any] = ()
-    planet_soi: float = math.inf
     _site_angle: float | None = None
-    _contact = False
-    _hold = 0.0
     state: FlightState
+
+    # static configuration and state, owned by the Simulation
+    planet = _Fwd("planet")
+    rocket = _Fwd("rocket")
+    bodies = _Fwd("bodies")
+    planet_soi = _Fwd("planet_soi")
+    touchdown = _Fwd("touchdown")
+    auto_stage = _Fwd("auto_stage")
+    step_duration = _Fwd("step_duration")
+    physics_dt = _Fwd("physics_dt")
+    crash_speed = _Fwd("crash_speed")
+    _substeps = _Fwd("substeps")
+    _rx = _Fwd("vehicle", "x")
+    _ry = _Fwd("vehicle", "y")
+    _vx = _Fwd("vehicle", "vx")
+    _vy = _Fwd("vehicle", "vy")
+    _theta = _Fwd("vehicle", "theta")
+    _stage = _Fwd("vehicle", "stage")
+    _fuel = _Fwd("vehicle", "fuel")
+    _mass = _Fwd("vehicle", "mass")
+    _dv_used = _Fwd("vehicle", "dv_used")
+    _throttle_actual = _Fwd("vehicle", "throttle")
+    _airborne = _Fwd("vehicle", "airborne")
+    _contact = _Fwd("vehicle", "contact")
+    _contact_phi = _Fwd("vehicle", "contact_phi")
+    _hold = _Fwd("vehicle", "hold")
+    _time = _Fwd("time")
+    _steps = _Fwd("steps")
+    _debris = _Fwd("debris")
+    _touchdown_limit = _Fwd("touchdown_limit")
 
     def __init__(
         self,
@@ -122,16 +175,28 @@ class TwoStageToOrbitEnv(gym.Env):
         attitude_control: bool = True,
         hover_control: bool = False,
         render_mode: str | None = None,
+        *,
+        bodies: Sequence[CelestialBody] = (),
+        frame: CircularRails | None = None,
+        planet_soi: float = math.inf,
+        touchdown: TouchdownRules | None = None,
     ):
-        self.planet = PLANETS[planet] if isinstance(planet, str) else planet
+        planet_obj = PLANETS[planet] if isinstance(planet, str) else planet
         if rocket is None:
-            rocket = ROCKETS.get(self.planet.name, ROCKETS["easy"])
-        self.rocket = ROCKETS[rocket] if isinstance(rocket, str) else rocket
-
-        self.auto_stage = auto_stage
-        self.step_duration = step_duration
-        self.physics_dt = physics_dt
-        self._substeps = max(1, round(step_duration / physics_dt))
+            rocket = ROCKETS.get(planet_obj.name, ROCKETS["easy"])
+        rocket_obj = ROCKETS[rocket] if isinstance(rocket, str) else rocket
+        self.sim = Simulation(
+            planet_obj,
+            rocket_obj,
+            bodies=bodies,
+            frame=frame,
+            planet_soi=planet_soi,
+            touchdown=touchdown,
+            auto_stage=auto_stage,
+            step_duration=step_duration,
+            physics_dt=physics_dt,
+            crash_speed=crash_speed,
+        )
         self.max_episode_steps = max_episode_steps
         self.climb_reward = climb_reward
         self.space_rate = space_rate
@@ -139,7 +204,6 @@ class TwoStageToOrbitEnv(gym.Env):
         self.orbit_ecc_scale = orbit_ecc_scale
         self.turn_penalty = turn_penalty
         self.crash_penalty = crash_penalty
-        self.crash_speed = crash_speed
         self.terminate_on_orbit = terminate_on_orbit
         self.attitude_control = attitude_control
         self.hover_control = hover_control
@@ -152,37 +216,25 @@ class TwoStageToOrbitEnv(gym.Env):
 
         assert render_mode is None or render_mode in self.metadata["render_modes"]
         self.render_mode = render_mode
-        self._renderer = None
+        self._renderer: Any = None
 
         self.reset(seed=None)
 
     # --- Gym API -------------------------------------------------------------
 
-    def reset(self, *, seed: int | None = None, options: dict | None = None):
+    def reset(self, *, seed: int | None = None, options: dict[str, Any] | None = None):  # type: ignore[no-untyped-def]
         super().reset(seed=seed)
-        p = self.planet
-        self._rx, self._ry = 0.0, p.radius
-        self._vx, self._vy = 0.0, 0.0
-        self._theta = math.pi / 2.0  # pointing straight up (local vertical)
+        self.sim.reset()
         self._target_theta = self._theta  # attitude set-point the env slews to
-        self._stage = 0
-        self._fuel = self.rocket.stages[0].prop_mass
-        self._mass = self.rocket.launch_mass
-        self._dv_used = 0.0
-        self._steps = 0
-        self._time = 0.0
-        self._throttle_actual = 0.0
-        self._airborne = False
         self._terminal: str | None = None
         self._episode_return = 0.0
-        self._debris: dict | None = None
         self.trail: list[tuple[float, float]] = [(self._rx, self._ry)]
         self._refresh_state()
         return self._obs(), self._info()
 
-    def step(self, action):
-        assert self._terminal is None, "step() called on a finished episode; call reset()"
-        a = np.asarray(action, dtype=np.float64).flatten()
+    def _decode(self, a: np.ndarray[Any, Any]) -> tuple[float, float | None, float, bool]:
+        """Action -> (throttle, attitude set-point, turn command, stage?)."""
+        sim = self.sim
         if self.hover_control:
             # a[0]=0 is hover; the exp mapping can't reach a true zero, so the
             # bottom of the range is an explicit engine-off (coast) deadzone
@@ -191,67 +243,58 @@ class TwoStageToOrbitEnv(gym.Env):
                 throttle = 0.0
             else:
                 throttle = float(
-                    np.clip(self.hover_throttle() * math.exp(a0 * self.HOVER_K), 0.0, 1.0)
+                    np.clip(sim.hover_throttle() * math.exp(a0 * self.HOVER_K), 0.0, 1.0)
                 )
         else:
             throttle = float(np.clip((a[0] + 1.0) * 0.5, 0.0, 1.0))
-        max_rate = self.rocket.max_turn_rate
-        turn_rate = 0.0
+        attitude: float | None = None
+        turn = 0.0
         if self.attitude_control:
             # a[1:3] is the desired thrust direction in the local frame; the
             # set-point is fixed in world axes for the whole step
-            ux, uy, tx, ty = self._local_frame()
+            ux, uy, tx, ty = sim.local_frame()
             dr, dt_cmd = float(a[1]), float(a[2])
             wx = dr * ux + dt_cmd * tx
             wy = dr * uy + dt_cmd * ty
             self._target_theta = math.atan2(wy, wx) if math.hypot(wx, wy) > 1e-6 else self._theta
+            attitude = self._target_theta
             stage_channel = 3
         else:
-            turn_cmd = float(np.clip(a[1], -1.0, 1.0))
-            turn_rate = turn_cmd * max_rate
+            turn = float(np.clip(a[1], -1.0, 1.0))
             stage_channel = 2
-        if not self.auto_stage and len(a) > stage_channel and a[stage_channel] > 0.0:
-            self._next_stage()
+        fire = not sim.auto_stage and len(a) > stage_channel and bool(a[stage_channel] > 0.0)
+        return throttle, attitude, turn, fire
 
-        theta_before = self._theta
-        alt_before = self._altitude()
-        space_time = 0.0
-        for _ in range(self._substeps):
-            if self.attitude_control:
-                # slew toward the set-point, rate-limited, without overshoot
-                err = _wrap_pi(self._target_theta - self._theta)
-                turn_rate = max(-max_rate, min(max_rate, err / self.physics_dt))
-            self._substep(throttle, turn_rate)
-            if self._altitude() > self.planet.space_altitude:
-                space_time += self.physics_dt
-            if self._terminal is not None:
-                break
-
-        self._steps += 1
+    def step(self, action):  # type: ignore[no-untyped-def]
+        assert self._terminal is None, "step() called on a finished episode; call reset()"
+        a = np.asarray(action, dtype=np.float64).flatten()
+        throttle, attitude, turn, fire = self._decode(a)
+        summary = self.sim.step(throttle, attitude=attitude, turn=turn, stage=fire)
+        self._terminal = self.sim.event
         self.trail.append((self._rx, self._ry))
         if len(self.trail) > 6000:
             del self.trail[:2000]
-        alt_after = self._altitude()
-        cutoff = self.planet.space_altitude
-        reward = self._step_reward(alt_before, alt_after, space_time)
-        if self.attitude_control:
-            # cost the slew actually performed: same "whisper of control cost"
-            # as the rate command, but there is no rate to read off the action
-            slew = abs(_wrap_pi(self._theta - theta_before)) / max(
-                1e-9, max_rate * self.step_duration
-            )
-            reward -= self.turn_penalty * min(1.0, slew) * self.step_duration
-        else:
-            reward -= self.turn_penalty * abs(turn_cmd) * self.step_duration
+        reward = self._step_reward(summary.alt_before, summary.alt_after, summary.space_time)
+        reward -= self.turn_penalty * summary.turn * self.step_duration
 
         if self._terminal == "crashed":
             reward -= self.crash_penalty
 
-        peri, _apo, energy, ecc = self._orbit_elements()
+        cutoff = self.planet.space_altitude
+        peri, _apo, energy, ecc = self.sim.elements()
         if self._terminal is None:
-            if alt_after > cutoff and self._propellant_left() <= 0.0 and self._is_escaping():
+            if (
+                summary.alt_after > cutoff
+                and self.sim.propellant_left() <= 0.0
+                and self.sim.is_escaping()
+            ):
                 self._terminal = "escaped"
-            elif self.terminate_on_orbit and alt_after > cutoff and energy < 0.0 and peri > cutoff:
+            elif (
+                self.terminate_on_orbit
+                and summary.alt_after > cutoff
+                and energy < 0.0
+                and peri > cutoff
+            ):
                 remaining = max(0, self.max_episode_steps - self._steps)
                 circ = max(0.0, 1.0 - ecc / self.orbit_ecc_scale)
                 reward += (
@@ -271,12 +314,12 @@ class TwoStageToOrbitEnv(gym.Env):
         return self._obs(), float(reward), terminated, truncated, self._info()
 
     @property
-    def renderer(self):
+    def renderer(self):  # type: ignore[no-untyped-def]
         """The live `Renderer` (None before the first render), for scripts
         that forward pygame events to it (zoom keys, wheel, buttons)."""
         return self._renderer
 
-    def render(self):
+    def render(self) -> Any:
         if self.render_mode is None:
             return None
         if self._renderer is None:
@@ -285,130 +328,60 @@ class TwoStageToOrbitEnv(gym.Env):
             self._renderer = Renderer(self, self.render_mode)
         return self._renderer.draw(self.state, self._info(), self.trail)
 
-    def close(self):
+    def close(self) -> None:
         if self._renderer is not None:
             self._renderer.close()
             self._renderer = None
 
-    # --- Physics ------------------------------------------------------------
+    # --- thin names over the Simulation (the other missions still call these) ----
 
     def _extra_acceleration(
         self, rx: float, ry: float, vx: float, vy: float
     ) -> tuple[float, float]:
-        """Mission-specific acceleration term (default none).
+        return self.sim.extra_acceleration(rx, ry, vx, vy)
 
-        Subclasses can override this to add third-body gravity, SRP, etc.
-        Returned values are added to translational acceleration in m/s^2.
-        """
-        return 0.0, 0.0
+    def _teleport(
+        self, rx: float, ry: float, vx: float, vy: float, theta: float | None = None
+    ) -> None:
+        """Test/debug hook: place the rocket anywhere with a given velocity."""
+        self.sim.place(rx, ry, vx, vy, theta)
+        self._refresh_state()
 
-    def _substep(self, throttle: float, turn_rate: float) -> None:
-        dt = self.physics_dt
-        p = self.planet
-        self._theta = self._theta + turn_rate * dt
+    def _altitude(self) -> float:
+        return self.sim.altitude()
 
-        rx, ry, vx, vy = self._rx, self._ry, self._vx, self._vy
-        rn = math.hypot(rx, ry)
-        alt = rn - p.radius
+    def hover_throttle(self) -> float:
+        return self.sim.hover_throttle()
 
-        g = -p.mu / (rn * rn * rn)
-        ax, ay = g * rx, g * ry
-        ax_extra, ay_extra = self._extra_acceleration(rx, ry, vx, vy)
-        ax += ax_extra
-        ay += ay_extra
+    def _local_frame(self) -> tuple[float, float, float, float]:
+        return self.sim.local_frame()
 
-        stage = self.rocket.stages[self._stage]
-        self._throttle_actual = 0.0
-        if throttle > 0.0 and self._fuel > 0.0:
-            force = throttle * stage.thrust
-            mdot = force / (stage.isp * G0)
-            burn = min(self._fuel, mdot * dt)
-            force *= burn / (mdot * dt)
-            m0 = self._mass
-            self._fuel -= burn
-            self._mass -= burn
-            self._dv_used += stage.isp * G0 * math.log(m0 / self._mass)
-            acc = force / self._mass
-            ax += acc * math.cos(self._theta)
-            ay += acc * math.sin(self._theta)
-            self._throttle_actual = force / stage.thrust
+    def _pitch(self) -> float:
+        return self.sim.pitch()
 
-        rho = p.density(alt)
-        if rho > 0.0:
-            speed = math.hypot(vx, vy)
-            k = -0.5 * rho * stage.cd_area * speed / self._mass
-            ax += k * vx
-            ay += k * vy
+    def _orbit_elements(self) -> tuple[float, float, float, float]:
+        return self.sim.elements()
 
-        vx += ax * dt
-        vy += ay * dt
-        rx += vx * dt
-        ry += vy * dt
+    def _is_escaping(self) -> bool:
+        return self.sim.is_escaping()
 
-        rn = math.hypot(rx, ry)
-        if rn <= p.radius:
-            ux, uy = rx / rn, ry / rn
-            impact_speed = -(vx * ux + vy * uy)
-            rx, ry = ux * p.radius, uy * p.radius
-            vx = vy = 0.0
-            if impact_speed > self.crash_speed:
-                self._terminal = "crashed"
-            elif self._airborne:
-                self._terminal = "landed"
+    def _propellant_left(self) -> float:
+        return self.sim.propellant_left()
 
-        self._rx, self._ry, self._vx, self._vy = rx, ry, vx, vy
-        self._time += dt
-        if rn - p.radius > 100.0:
-            self._airborne = True
+    def delta_v_remaining(self) -> float:
+        return self.sim.delta_v_remaining()
 
-        d = self._debris
-        if d is not None:  # the jettisoned stage falls ballistically (visual only)
-            dn = math.hypot(d["rx"], d["ry"])
-            gd = -p.mu / (dn * dn * dn)
-            ax_d, ay_d = gd * d["rx"], gd * d["ry"]
-            rho_d = p.density(dn - p.radius)
-            if rho_d > 0.0:
-                sp = math.hypot(d["vx"], d["vy"])
-                kd = -0.5 * rho_d * d["cd_area"] * sp / d["mass"]
-                ax_d += kd * d["vx"]
-                ay_d += kd * d["vy"]
-            d["vx"] += ax_d * dt
-            d["vy"] += ay_d * dt
-            d["rx"] += d["vx"] * dt
-            d["ry"] += d["vy"] * dt
-            d["theta"] += d["spin"] * dt
-            d["age"] += dt
-            if math.hypot(d["rx"], d["ry"]) <= p.radius or d["age"] > 300.0:
-                self._debris = None
-
-        if self.auto_stage and self._fuel <= 0.0 and self._stage < len(self.rocket.stages) - 1:
-            self._next_stage()
-
-    def _next_stage(self) -> None:
-        if self._stage >= len(self.rocket.stages) - 1:
-            return
-        dropped = self.rocket.stages[self._stage]
-        self._debris = {
-            "rx": self._rx,
-            "ry": self._ry,
-            "vx": self._vx - 3.0 * math.cos(self._theta),
-            "vy": self._vy - 3.0 * math.sin(self._theta),
-            "theta": self._theta,
-            "spin": 0.5 if self._steps % 2 else -0.5,
-            "age": 0.0,
-            "cd_area": dropped.cd_area,
-            "mass": max(1.0, dropped.dry_mass),
-        }
-        self._mass -= dropped.dry_mass + self._fuel
-        self._stage += 1
-        self._fuel = self.rocket.stages[self._stage].prop_mass
+    def total_delta_v(self) -> float:
+        return self.sim.total_delta_v()
 
     # --- Reward ---------------------------------------------------------------
 
     def _climb_term(self, alt_before: float, alt_after: float) -> float:
         """Potential-based climb reward; sums to climb_reward for reaching space."""
         cutoff = self.planet.space_altitude
-        return self.climb_reward * (min(alt_after, cutoff) - min(alt_before, cutoff)) / cutoff
+        return float(
+            self.climb_reward * (min(alt_after, cutoff) - min(alt_before, cutoff)) / cutoff
+        )
 
     def _step_reward(self, alt_before: float, alt_after: float, space_time: float) -> float:
         """Per-step reward, called after the substeps (terminal already set if
@@ -422,70 +395,7 @@ class TwoStageToOrbitEnv(gym.Env):
                 reward += self.orbit_rate * circ * space_time
         return reward
 
-    # --- Derived quantities ---------------------------------------------------
-
-    def _altitude(self) -> float:
-        return math.hypot(self._rx, self._ry) - self.planet.radius
-
-    def _gravity_mag(self) -> float:
-        """Magnitude of the total local gravitational acceleration (planet plus
-        any mission body, e.g. the moon). This is what a hover must cancel."""
-        rn = math.hypot(self._rx, self._ry)
-        gp = -self.planet.mu / (rn * rn * rn)
-        gx, gy = gp * self._rx, gp * self._ry
-        ex, ey = self._extra_acceleration(self._rx, self._ry, self._vx, self._vy)
-        return math.hypot(gx + ex, gy + ey)
-
-    def hover_throttle(self) -> float:
-        """Throttle that cancels local gravity at full thrust-vector alignment.
-        The neutral point of hover_control (a[0]=0)."""
-        a_max = self.rocket.stages[self._stage].thrust / self._mass
-        return min(1.0, self._gravity_mag() / a_max) if a_max > 0.0 else 1.0
-
-    def _local_frame(self):
-        """Unit vectors: radial (up) and tangential ("east", +x at the pad)."""
-        rn = math.hypot(self._rx, self._ry)
-        ux, uy = self._rx / rn, self._ry / rn
-        return ux, uy, uy, -ux
-
-    def _pitch(self) -> float:
-        """Attitude angle above the local horizon, in (-pi, pi]."""
-        _ux, _uy, tx, ty = self._local_frame()
-        return _wrap_pi(self._theta - math.atan2(ty, tx))
-
-    def _orbit_elements(self):
-        """Returns (periapsis_alt, apoapsis_alt, specific_energy, eccentricity)
-        relative to the planet. Apoapsis is +inf on escape trajectories.
-        """
-        p = self.planet
-        return _elements(p.mu, p.radius, self._rx, self._ry, self._vx, self._vy)
-
-    def _is_escaping(self) -> bool:
-        """Guaranteed to leave: hyperbolic relative to the planet. Missions
-        with more bodies override this -- near a moon the planet-centric
-        elements say nothing about where the rocket is actually headed."""
-        return self._orbit_elements()[2] >= 0.0
-
-    def _propellant_left(self) -> float:
-        upper = sum(s.prop_mass for s in self.rocket.stages[self._stage + 1 :])
-        return self._fuel + upper
-
-    def delta_v_remaining(self) -> float:
-        """Ideal delta-v left, from the current mass and remaining propellant."""
-        dv = 0.0
-        m = self._mass
-        fuel = self._fuel
-        for i in range(self._stage, len(self.rocket.stages)):
-            s = self.rocket.stages[i]
-            dv += s.isp * G0 * math.log(m / (m - fuel))
-            m -= fuel + s.dry_mass
-            if i + 1 < len(self.rocket.stages):
-                fuel = self.rocket.stages[i + 1].prop_mass
-        return dv
-
-    def total_delta_v(self) -> float:
-        """Ideal delta-v of the full rocket at launch (Tsiolkovsky)."""
-        return total_delta_v(self.rocket)
+    # --- Observation and info ----------------------------------------------------
 
     def _obs(self) -> np.ndarray:
         ux, uy, tx, ty = self._local_frame()
@@ -547,53 +457,10 @@ class TwoStageToOrbitEnv(gym.Env):
         info["success"] = self._success(info["orbit"])
         return info
 
-    def _soi_name(self) -> str:
-        """The sphere of influence the rocket is in: the smallest non-star body
-        it is inside, else the star once past the planet's own sphere, else
-        "planet"."""
-        t = self._time
-        for body in sorted((b for b in self.bodies if b.kind != "star"), key=lambda b: b.soi):
-            if body.in_soi(self._rx, self._ry, t):
-                return str(body.name)
-        if math.hypot(self._rx, self._ry) > self.planet_soi:
-            for body in self.bodies:
-                if body.kind == "star":
-                    return str(body.name)
-        return "planet"
-
     def _refresh_state(self) -> None:
         """Build the public `state` snapshot. Called wherever the vehicle moves:
         reset, step, `_teleport`, `set_site_angle`, practice placement."""
-        peri, apo, energy, ecc = self._orbit_elements()
-        d = self._debris
-        self.state = FlightState(
-            time=self._time,
-            step=self._steps,
-            x=self._rx,
-            y=self._ry,
-            vx=self._vx,
-            vy=self._vy,
-            theta=self._theta,
-            throttle=self._throttle_actual,
-            stage=self._stage,
-            fuel=self._fuel,
-            mass=self._mass,
-            dv_used=self._dv_used,
-            dv_remaining=self.delta_v_remaining(),
-            a_max=self.rocket.stages[self._stage].thrust / self._mass,
-            hover_throttle=self.hover_throttle(),
-            altitude=self._altitude(),
-            periapsis=peri,
-            apoapsis=apo,
-            energy=energy,
-            eccentricity=ecc,
-            soi=self._soi_name(),
-            contact=self._contact,
-            hold=self._hold,
-            debris=None if d is None else (d["rx"], d["ry"], d["theta"]),
-            site_angle=self._site_angle,
-            termination=self._terminal,
-        )
+        self.state = self.sim.flight_state(site_angle=self._site_angle, termination=self._terminal)
 
     def _success(self, orbit: bool) -> bool:
         """Mission accomplished: a SUCCESS termination, or, for the mission
@@ -602,11 +469,3 @@ class TwoStageToOrbitEnv(gym.Env):
         if self._terminal in self.SUCCESS:
             return True
         return self.SUCCESS == ("orbit",) and self._terminal == "time_limit" and orbit
-
-    # Test/debug hook: place the rocket anywhere with a given velocity.
-    def _teleport(self, rx, ry, vx, vy, theta=None):
-        self._rx, self._ry, self._vx, self._vy = rx, ry, vx, vy
-        if theta is not None:
-            self._theta = theta
-        self._airborne = self._altitude() > 100.0
-        self._refresh_state()

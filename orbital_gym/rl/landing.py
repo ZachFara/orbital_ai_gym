@@ -50,7 +50,7 @@ from gymnasium import spaces
 from ..guidance import Guidance
 from ..missions.to_mars import ToMarsEnv
 from ..missions.to_moon import ToMoonEnv
-from ..missions.to_orbit import _wrap_pi
+from ..missions.to_orbit import TwoStageToOrbitEnv, _Fwd, _wrap_pi
 from ..touchdown import TouchdownRules
 
 SNAP_SKIP = ("_renderer",)
@@ -64,7 +64,8 @@ MOON_V1_BANK_PATH = "moon_v1_starts.npz"
 
 def snapshot(env: Any) -> dict:
     d = {}
-    for k, v in env.__dict__.items():
+    fwd = {k: getattr(env, k) for k, v in vars(TwoStageToOrbitEnv).items() if isinstance(v, _Fwd)}
+    for k, v in {**env.__dict__, **fwd}.items():
         if not k.startswith("_") or k in SNAP_SKIP:
             continue
         if k == "_debris":
@@ -74,7 +75,8 @@ def snapshot(env: Any) -> dict:
 
 
 def restore(env: Any, snap: dict) -> None:
-    env.__dict__.update(copy.deepcopy(snap))
+    for k, v in copy.deepcopy(snap).items():
+        setattr(env, k, v)
 
 
 @dataclass

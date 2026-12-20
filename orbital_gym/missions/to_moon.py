@@ -86,7 +86,6 @@ class ToMoonEnv(TwoStageToOrbitEnv):
         # judging it by planet-centric elements is nonsense.
         self.moon_body = CelestialBody.from_preset("moon", "moon", self.moon, planet_obj.mu)
         self.target_body = self.moon_body
-        self.bodies = [self.moon_body]
         self.moon_soi = self.moon_body.soi
 
         self.orbit_fraction = orbit_fraction
@@ -101,11 +100,6 @@ class ToMoonEnv(TwoStageToOrbitEnv):
         self._moon_d_scale = self.moon.orbit_radius
 
         # v1 landing legs (ToMoon-v1): None reproduces v0 exactly
-        self.touchdown = touchdown
-        self._contact = False
-        self._hold = 0.0
-        self._contact_phi = 0.0
-        self._touchdown_limit: str | None = None
         super().__init__(
             planet=planet,
             rocket=rocket,
@@ -124,6 +118,8 @@ class ToMoonEnv(TwoStageToOrbitEnv):
             attitude_control=attitude_control,
             hover_control=hover_control,
             render_mode=render_mode,
+            bodies=[self.moon_body],
+            touchdown=touchdown,
         )
         if touchdown is not None:
             self.observation_space = spaces.Box(
@@ -144,10 +140,6 @@ class ToMoonEnv(TwoStageToOrbitEnv):
         self._transfer = False
         self._last_ang = math.pi / 2.0
         self._last_site_d = 0.0
-        self._contact = False
-        self._hold = 0.0
-        self._contact_phi = 0.0
-        self._touchdown_limit = None
         obs, info = super().reset(seed=seed, options=options)
         self._last_site_d = self._moon_site_distance()
         return obs, info
@@ -205,81 +197,16 @@ class ToMoonEnv(TwoStageToOrbitEnv):
             self._rx, self._ry, self._vx, self._vy, self._time, self._site_angle
         )
 
-    def _is_escaping(self) -> bool:
-        # Never declare an escape inside the moon's SOI: the rocket may be
-        # about to land (or gravity-assist back down). Once it leaves the
-        # SOI, the planet-centric check applies again and still closes the
-        # burn-to-infinity exploit.
-        if self._in_moon_soi():
-            return False
-        return super()._is_escaping()
-
-    # --- v1: landing legs and the touchdown hold --------------------------------
-
-    def _substep(self, throttle: float, turn_rate: float) -> None:
-        super()._substep(throttle, turn_rate)
-        if self.touchdown is not None and self._terminal is None:
-            self._legs_contact()
-
-    def _legs_frame(self) -> tuple[float, float, float, float, float, float]:
-        """(vr, vt, tilt, a_thrust, g_m, moon_d): the moon-relative radial and
-        tangential speeds, the tilt off the local vertical, the thrust
-        acceleration, local gravity and the distance to the moon's centre."""
-        mx, my = self._moon_world()
-        mvx, mvy = self._moon_velocity()
-        px, py = self._rx - mx, self._ry - my
-        d = max(1.0, math.hypot(px, py))
-        ux, uy = px / d, py / d
-        vr = (self._vx - mvx) * ux + (self._vy - mvy) * uy
-        vt = (self._vx - mvx) * uy - (self._vy - mvy) * ux
-        tilt = _wrap_pi(self._theta - math.atan2(uy, ux))
-        a_thrust = self._throttle_actual * self.rocket.stages[self._stage].thrust / self._mass
-        return vr, vt, tilt, a_thrust, self.moon.mu / (d * d), d
-
-    def _legs_contact(self) -> None:
-        """Per physics substep: contact against the limits, lift-off, and
-        resting on the legs."""
-        rules = self.touchdown
-        assert rules is not None
-        vr, vt, tilt, a_thrust, g_m, d = self._legs_frame()
-        if not self._contact:
-            if d > self.moon.radius:
-                return
-            self._touchdown_limit = rules.violated(vr, vt, tilt)
-            if self._touchdown_limit is not None:
-                self._terminal = "crashed"
-                return
-            self._contact = True
-            self._hold = 0.0
-            mx, my = self._moon_world()
-            self._contact_phi = _wrap_pi(
-                math.atan2(self._ry - my, self._rx - mx) - self._moon_angle()
-            )
-            self._settle()
-            return
-        if a_thrust * math.cos(tilt) > g_m:
-            # lift-off: free flight resumes (the physics already moved it) and
-            # the hold clock resets
-            self._contact = False
-            self._hold = 0.0
-            return
-        self._settle()
-
-    def _legs_step(self, moon_d: float) -> float | None:
-        """Per step, after the physics: the hold clock while on the legs and
-        the landing once it runs out. None while airborne (the normal shaping
-        applies); 0.0 for a crash the substeps found."""
+    def _legs_step(self) -> float | None:
+        """Per step, after the physics: the landing once the hold has run out.
+        None while airborne (the normal shaping applies); 0.0 for a crash the
+        substeps found."""
         rules = self.touchdown
         assert rules is not None
         if self._terminal == "crashed":
             return 0.0
         if not self._contact:
             return None
-        _vr, _vt, _tilt, a_thrust, g_m, _d = self._legs_frame()
-        if a_thrust < rules.engine_off_fraction * g_m:
-            self._hold += self.step_duration
-        else:
-            self._hold = 0.0  # the engine came on: start the hold over
         if self._hold >= rules.hold_seconds:
             if self._moon_site_distance() <= self.moon_site_radius:
                 self._terminal = "landed_moon_site"
@@ -287,25 +214,6 @@ class ToMoonEnv(TwoStageToOrbitEnv):
             self._terminal = "landed_moon"
             return self.moon_land_bonus
         return 0.0
-
-    def _settle(self) -> None:
-        """Rest on the legs: the contact bearing on the surface, carried round
-        with the (tidally locked) moon, at rest in the moon-centred frame.
-        Every speed in this env (the v0 limit, the instruments, the HUD) is
-        measured against the moon's centre, not the turning ground, so a
-        lander at rest reads zero and lifts off with no sideways kick."""
-        a = self._moon_angle() + self._contact_phi
-        mx, my = self._moon_world()
-        radius = self.moon.radius
-        self._rx, self._ry = mx + radius * math.cos(a), my + radius * math.sin(a)
-        self._vx, self._vy = self._moon_velocity()
-
-    # --- Physics hook ---------------------------------------------------------
-
-    def _extra_acceleration(
-        self, rx: float, ry: float, vx: float, vy: float
-    ) -> tuple[float, float]:
-        return self.moon_body.gravity(rx, ry, self._time)
 
     # --- Reward ---------------------------------------------------------------
 
@@ -315,7 +223,7 @@ class ToMoonEnv(TwoStageToOrbitEnv):
         # the site); the crash penalty is applied by step() from _terminal.
         moon_d = self._moon_distance()
         if self.touchdown is not None:
-            legs = self._legs_step(moon_d)
+            legs = self._legs_step()
             if legs is not None:
                 return legs
         elif moon_d <= self.moon.radius:
