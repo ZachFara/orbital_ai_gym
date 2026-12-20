@@ -6,7 +6,7 @@ import math
 
 import numpy as np
 
-from ..missions.to_orbit import TWO_PI
+from ..kinematics import TWO_PI
 
 
 def lambert(mu: float, r1v, r2v, dt: float, prograde: bool = True):

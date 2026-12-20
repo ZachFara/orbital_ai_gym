@@ -253,8 +253,8 @@ resets it and flight resumes. Two observation channels are appended
 (on the legs, hold progress) and `info` carries `contact` and
 `hold_progress`. Speeds are measured against the moon's centre like every
 other instrument here; the ground's own rotation is not a landing error.
-v0 is untouched; `ToMoonEnv(touchdown=TouchdownRules(...))` sets the
-limits yourself.
+v0 is untouched; `orbital_gym.registry.to_moon(touchdown=TouchdownRules(...))`
+sets the limits yourself.
 
 The reference result (run `ppo-zem-v15-polish`, see `EXPERIMENTS.md`),
 flown from the launch pad on a 48-site grid:
@@ -391,12 +391,14 @@ On `earth` the budget still does not close at all.
 
 Make it easier or harder by constructing the env directly: planets and
 rockets are plain dataclasses (`Planet`, `Rocket`, `Stage` in
-`orbital_gym.presets`), and every knob is a constructor argument:
+`orbital_gym.presets`), and every knob is an argument of the factory behind
+the id (`orbital_gym.registry`: `two_stage_to_orbit`, `orbit_and_return`,
+`to_moon`, `to_mars`; `gym.make` passes the same kwargs):
 
 ```python
-from orbital_gym import TwoStageToOrbitEnv
+from orbital_gym.registry import two_stage_to_orbit
 
-env = TwoStageToOrbitEnv(
+env = two_stage_to_orbit(
     planet="easy",             # name, or a Planet(...) of your own
     rocket=None,               # defaults to the preset matched to the planet
     auto_stage=True,           # False = agent must fire staging itself
@@ -409,6 +411,18 @@ env = TwoStageToOrbitEnv(
     orbit_ecc_scale=0.25,      # ...circularity: max(0, 1 - ecc / this)
     turn_penalty=0.01,         # tiny cost per second of turn command
 )
+```
+
+A factory only splits the knobs into a physics object and a rules object.
+You can compose them yourself, which is how to put a mission on another world:
+
+```python
+from orbital_gym import OrbitalEnv, OrbitMission, Simulation
+from orbital_gym.presets import PLANETS, ROCKETS
+
+sim = Simulation(PLANETS["easy"], ROCKETS["easy"])       # gravity, thrust, drag, staging
+env = OrbitalEnv(sim, OrbitMission(max_episode_steps=4000))  # reward, observation, info
+env.state                                                # a FlightState snapshot
 ```
 
 ## Physics (and honest simplifications)

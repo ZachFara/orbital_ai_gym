@@ -103,17 +103,20 @@ All of these are enforced by import-linter contracts in `pyproject.toml`.
   `Stage`, `Rocket`): frozen dataclasses, SI units, no behaviour beyond
   small derived quantities. Every environment knob is a constructor
   argument, never a global.
-- **`TwoStageToOrbitEnv`**: the physics core. Point-mass rocket, inverse-
-  square gravity, exponential atmosphere, semi-implicit Euler substeps,
-  staging, attitude as a rate-limited set-point. Missions extend it through
-  three hooks: `_extra_acceleration` (more bodies), `_step_reward`
-  (mission reward and mission terminals), `_obs` / `_info` (mission
-  instruments). The base class owns `step()`, the turn penalty, the crash
-  penalty, the escape guard (`_is_escaping`, overridable) and truncation.
-- **Mission envs** (`OrbitAndReturnEnv`, `ToMoonEnv`, `ToMarsEnv`): phases
-  with irreversible switches, potential-based progress rewards that cannot
-  be farmed, and a landing-instrument panel in the observation. Spheres of
-  influence switch the published elements to the body that matters.
+- **`Simulation`** (`simulation.py`): the physics of one vehicle in one
+  world. Point-mass rocket, inverse-square gravity from the planet plus a
+  list of `CelestialBody` objects, exponential atmosphere, semi-implicit
+  Euler substeps, staging, debris, landing legs and the escape guard. It
+  knows nothing about rewards.
+- **`Mission`** (`missions/`: `OrbitMission`, `ReturnMission`, `MoonMission`,
+  `MarsMission`): the rules. Phases with irreversible switches,
+  potential-based progress rewards that cannot be farmed, terminations, the
+  observation and `info` (a landing-instrument panel for the site missions;
+  spheres of influence switch the published elements to the body that
+  matters). A mission reads the simulation and never integrates anything.
+- **`OrbitalEnv`** (`env.py`): composes one of each, decodes actions,
+  publishes `env.state` (a frozen `FlightState`) and renders.
+  `orbital_gym.registry` holds one configuration factory per registered id.
 - **Pilots**: one class per mission, a mode machine over the env's info,
   returning actions in the env's action space. They are proofs of
   solvability and generators of start states; they are never required at
@@ -150,7 +153,7 @@ missions would multiply. The intended shape:
 - **Simulation / Mission / OrbitalEnv / FlightState** (decision 0011,
   MIT-895 to MIT-897): physics separated from mission rules, and one public
   state snapshot for the renderer and the pilots. This replaces the
-  `TwoStageToOrbitEnv` hook hierarchy.
+  `TwoStageToOrbitEnv` hook hierarchy (done: MIT-895 to MIT-897).
 - Rules of thumb: a class per thing with state and behaviour; dataclasses
   for plain data; no abstraction before the second concrete use; no
   configuration nobody sets.

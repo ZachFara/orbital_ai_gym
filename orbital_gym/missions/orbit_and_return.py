@@ -49,127 +49,95 @@ from typing import Any
 
 import numpy as np
 
-from ..presets import Planet, Rocket
-from .to_orbit import TWO_PI, TwoStageToOrbitEnv, _wrap_pi
+from ..kinematics import TWO_PI, wrap_pi
+from ..simulation import Simulation, StepSummary
+from .base import Mission, OrbitHold
 
 
-class OrbitAndReturnEnv(TwoStageToOrbitEnv):
+class ReturnMission(Mission):
     SUCCESS = ("landed_on_pad",)
     OBS_SIZE = 12
 
     def __init__(
         self,
-        planet: str | Planet = "easy",
-        rocket: str | Rocket | None = None,
-        auto_stage: bool = True,
-        step_duration: float = 1.0,
-        physics_dt: float = 0.1,
-        max_episode_steps: int = 5000,
-        climb_reward: float = 100.0,
-        crash_penalty: float = 100.0,
-        crash_speed: float = 5.0,
+        *,
         orbit_fraction: float = 0.5,
         orbit_reward: float = 100.0,
-        orbit_ecc_scale: float = 0.25,
-        turn_penalty: float = 0.01,
         descent_reward: float = 100.0,
         land_bonus: float = 300.0,
         land_decay: float = 10_000.0,
         pad_radius: float = 500.0,
-        attitude_control: bool = True,
-        hover_control: bool = False,
-        render_mode: str | None = None,
-    ):
-        # Mission state used by reset()/_obs(), which run inside super().__init__.
-        self.orbit_fraction = orbit_fraction
-        self.orbit_reward = orbit_reward
+        **base: Any,
+    ) -> None:
+        super().__init__(**base)
+        self.hold = OrbitHold(orbit_fraction * TWO_PI, orbit_reward, self.orbit_ecc_scale)
         self.descent_reward = descent_reward
         self.land_bonus = land_bonus
         self.land_decay = land_decay
         self.pad_radius = pad_radius
-        self._required_angle = orbit_fraction * TWO_PI
-        super().__init__(
-            planet=planet,
-            rocket=rocket,
-            auto_stage=auto_stage,
-            step_duration=step_duration,
-            physics_dt=physics_dt,
-            max_episode_steps=max_episode_steps,
-            climb_reward=climb_reward,
-            orbit_ecc_scale=orbit_ecc_scale,
-            turn_penalty=turn_penalty,
-            crash_penalty=crash_penalty,
-            crash_speed=crash_speed,
-            terminate_on_orbit=False,
-            attitude_control=attitude_control,
-            hover_control=hover_control,
-            render_mode=render_mode,
-        )
-        self._d_scale = 2.0 * self.planet.radius
+        self.last_pad_d = 0.0
+        self.d_scale = 0.0
 
-    def reset(self, *, seed: int | None = None, options: dict[str, Any] | None = None):
-        self._orbit_angle = 0.0
-        self._returning = False
-        self._last_ang = math.pi / 2.0  # polar angle of the pad
-        self._last_pad_d = 0.0
-        return super().reset(seed=seed, options=options)
+    def bind(self, sim: Simulation) -> None:
+        super().bind(sim)
+        self.d_scale = 2.0 * sim.planet.radius
 
-    # --- Reward ---------------------------------------------------------------
+    def reset(self, sim: Simulation, options: dict[str, Any] | None) -> None:
+        self.hold.reset()
+        self.last_pad_d = 0.0
 
-    def _step_reward(self, alt_before: float, alt_after: float, space_time: float) -> float:
-        ang = math.atan2(self._ry, self._rx)
-        d_ang = abs(_wrap_pi(ang - self._last_ang))
-        self._last_ang = ang
+    @property
+    def returning(self) -> bool:
+        return self.hold.done
 
-        if not self._returning:
-            reward = self._climb_term(alt_before, alt_after)
-            cutoff = self.planet.space_altitude
-            peri, _, energy, ecc = self._orbit_elements()
-            if alt_after > cutoff and energy < 0.0 and peri > cutoff:
-                circ = max(0.0, 1.0 - ecc / self.orbit_ecc_scale)
-                held_before = min(self._orbit_angle, self._required_angle)
-                self._orbit_angle += d_ang * circ
-                held_after = min(self._orbit_angle, self._required_angle)
-                reward += self.orbit_reward * (held_after - held_before) / self._required_angle
-                if self._orbit_angle >= self._required_angle:
-                    self._returning = True
-                    self._last_pad_d = self._pad_distance()
-            return reward
-
-        d = self._pad_distance()
-        reward = self.descent_reward * (self._last_pad_d - d) / self._d_scale
-        self._last_pad_d = d
-        if self._terminal == "landed":
-            downrange = self._pad_downrange()
+    def _progress(
+        self, sim: Simulation, s: StepSummary, termination: str | None
+    ) -> tuple[float, str | None]:
+        v = sim.vehicle
+        d_ang = self.hold.sweep(v.x, v.y)
+        if not self.hold.done:
+            reward = self.climb_term(s)
+            reward += self.hold.pay(sim, s.alt_after, d_ang)
+            if self.hold.swept >= self.hold.required:
+                self.last_pad_d = self.pad_distance(sim)
+            return reward, termination
+        d = self.pad_distance(sim)
+        reward = self.descent_reward * (self.last_pad_d - d) / self.d_scale
+        self.last_pad_d = d
+        if termination == "landed":
+            downrange = self.pad_downrange(sim)
             reward += self.land_bonus * math.exp(-downrange / self.land_decay)
             if downrange <= self.pad_radius:
-                self._terminal = "landed_on_pad"
-        return reward
+                termination = "landed_on_pad"
+        return reward, termination
 
-    # --- Derived quantities -----------------------------------------------------
+    # --- derived quantities -----------------------------------------------------
 
-    def _pad_bearing(self) -> float:
-        return _wrap_pi(math.atan2(self._ry, self._rx) - math.pi / 2.0)
+    def pad_bearing(self, sim: Simulation) -> float:
+        v = sim.vehicle
+        return wrap_pi(math.atan2(v.y, v.x) - math.pi / 2.0)
 
-    def _pad_distance(self) -> float:
+    def pad_distance(self, sim: Simulation) -> float:
         """Straight-line distance to the pad at (0, R)."""
-        return math.hypot(self._rx, self._ry - self.planet.radius)
+        v = sim.vehicle
+        return math.hypot(v.x, v.y - sim.planet.radius)
 
-    def _pad_downrange(self) -> float:
+    def pad_downrange(self, sim: Simulation) -> float:
         """Arc distance along the surface to the pad."""
-        return self.planet.radius * abs(self._pad_bearing())
+        return sim.planet.radius * abs(self.pad_bearing(sim))
 
-    def _obs(self) -> np.ndarray:
-        bearing = self._pad_bearing()
-        progress = min(1.0, self._orbit_angle / self._required_angle)
-        extra = np.array([math.sin(bearing), math.cos(bearing), progress], dtype=np.float32)
-        return np.concatenate([super()._obs(), extra])
+    def observation(self, sim: Simulation) -> np.ndarray[Any, Any]:
+        bearing = self.pad_bearing(sim)
+        extra = np.array(
+            [math.sin(bearing), math.cos(bearing), self.hold.progress], dtype=np.float32
+        )
+        return np.concatenate([super().observation(sim), extra])
 
-    def _info(self):
-        info = super()._info()
-        info["pad_bearing"] = self._pad_bearing()
-        info["pad_distance"] = self._pad_distance()
-        info["pad_downrange"] = self._pad_downrange()
-        info["orbit_progress"] = min(1.0, self._orbit_angle / self._required_angle)
-        info["returning"] = self._returning
+    def info(self, sim: Simulation) -> dict[str, Any]:
+        info = super().info(sim)
+        info["pad_bearing"] = self.pad_bearing(sim)
+        info["pad_distance"] = self.pad_distance(sim)
+        info["pad_downrange"] = self.pad_downrange(sim)
+        info["orbit_progress"] = self.hold.progress
+        info["returning"] = self.hold.done
         return info

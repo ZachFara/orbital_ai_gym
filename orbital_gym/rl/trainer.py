@@ -544,7 +544,8 @@ def bc_dataset(bank: StateBank, cfg: TrainConfig) -> tuple[np.ndarray, np.ndarra
     obs, act = [], []
     for e in bank.entries:
         restore(env.env, e.snap)
-        env.env.set_site_angle(e.site)
+        env.env.mission.site_angle = e.site
+        env.env.refresh_state()
         env.start_ttl = e.ttl
         env._t = 0
         env._cap = min(env.window, e.ttl + cfg.window_slack)

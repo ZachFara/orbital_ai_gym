@@ -58,3 +58,15 @@ def test_practice_id_knobs_and_a_short_episode() -> None:
     assert info["success"] == (info["termination"] == "landed_moon_site")
     full.close()
     easy.close()
+
+
+def test_env_builds_from_a_simulation_and_a_mission() -> None:
+    from orbital_gym import OrbitalEnv, OrbitMission, Simulation
+    from orbital_gym.presets import PLANETS, ROCKETS
+
+    sim = Simulation(PLANETS["easy"], ROCKETS["easy"])
+    env = OrbitalEnv(sim, OrbitMission(max_episode_steps=50))
+    obs, info = env.reset(seed=0)
+    assert obs.shape == env.observation_space.shape and info["soi"] == "planet"
+    _, _, terminated, _, _ = env.step(np.ones(3, dtype=np.float32))
+    assert env.state.step == 1 and env.state.altitude > 0.0 and not terminated

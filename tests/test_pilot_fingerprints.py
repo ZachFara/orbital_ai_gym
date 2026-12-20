@@ -15,27 +15,24 @@ from typing import Any
 import pytest
 
 from orbital_gym.autopilots import Autopilot, MarsAutopilot, MoonAutopilot, ReturnAutopilot
-from orbital_gym.missions.orbit_and_return import OrbitAndReturnEnv
-from orbital_gym.missions.to_mars import ToMarsEnv
-from orbital_gym.missions.to_moon import ToMoonEnv
-from orbital_gym.missions.to_orbit import TwoStageToOrbitEnv
+from orbital_gym.registry import orbit_and_return, to_mars, to_moon, two_stage_to_orbit
 
 Flight = tuple[Callable[[], Any], Callable[[Any], Any], int, str, float, float]
 
 FLIGHTS: dict[str, Flight] = {
     # name: (env factory, pilot factory, steps, termination, dv_used, episode return)
-    "orbit": (TwoStageToOrbitEnv, Autopilot, 4000, "time_limit", 4265.609, 7459.778),
-    "return": (OrbitAndReturnEnv, ReturnAutopilot, 2212, "landed_on_pad", 5217.490, 601.288),
-    "moon-direct": (ToMoonEnv, MoonAutopilot, 2956, "landed_moon", 6522.727, 2792.753),
+    "orbit": (two_stage_to_orbit, Autopilot, 4000, "time_limit", 4265.609, 7459.778),
+    "return": (orbit_and_return, ReturnAutopilot, 2212, "landed_on_pad", 5217.490, 601.288),
+    "moon-direct": (to_moon, MoonAutopilot, 2956, "landed_moon", 6522.727, 2792.753),
     "moon-orbit-first": (
-        lambda: ToMoonEnv(max_episode_steps=12_000, hover_control=True),
+        lambda: to_moon(max_episode_steps=12_000, hover_control=True),
         lambda env: MoonAutopilot(env, orbit=True),
         6149,
         "landed_moon_site",
         8387.510,
         3089.210,
     ),
-    "mars": (ToMarsEnv, MarsAutopilot, 15296, "landed_mars", 8563.426, 2125.663),
+    "mars": (to_mars, MarsAutopilot, 15296, "landed_mars", 8563.426, 2125.663),
 }
 
 

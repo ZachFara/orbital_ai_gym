@@ -8,8 +8,8 @@ import math
 
 import numpy as np
 
-from ..missions.orbit_and_return import OrbitAndReturnEnv
-from ..missions.to_orbit import TwoStageToOrbitEnv, _wrap_pi
+from ..env import OrbitalEnv
+from ..kinematics import wrap_pi as _wrap_pi
 from .base import Pilot, throttle_action
 
 
@@ -25,11 +25,11 @@ class Autopilot(Pilot):
     cannot fit in a brief window near apoapsis.
     """
 
-    def __init__(self, env: TwoStageToOrbitEnv):
+    def __init__(self, env: OrbitalEnv):
         super().__init__(env)
 
     def __call__(self, info: dict) -> np.ndarray:
-        p = self.env.planet
+        p = self.env.sim.planet
         alt, apo, peri, vr = info["altitude"], info["apoapsis"], info["periapsis"], info["vr"]
         cutoff = p.space_altitude
         apo_target = 1.18 * cutoff
@@ -86,7 +86,7 @@ class Autopilot(Pilot):
                 dtype=np.float32,
             )
         err = _wrap_pi(pitch - math.radians(info["pitch_deg"]))
-        turn = np.clip(err / (env.rocket.max_turn_rate * env.step_duration), -1.0, 1.0)
+        turn = np.clip(err / (env.sim.rocket.max_turn_rate * env.sim.step_duration), -1.0, 1.0)
         return np.array([throttle_action(self.env, throttle), turn], dtype=np.float32)
 
 
@@ -103,7 +103,7 @@ class ReturnAutopilot(Autopilot):
     quantizes at ~2 km anyway); the terminal steering does the rest.
     """
 
-    def __init__(self, env: OrbitAndReturnEnv, lead: float = 0.79):
+    def __init__(self, env: OrbitalEnv, lead: float = 0.79):
         # lead tuned on the "easy" planet by scanning: the touchdown point
         # moves ~575 km east per radian of extra lead, on-pad near 0.78-0.79
         # with the terminal steering absorbing the last couple of km.
@@ -117,7 +117,7 @@ class ReturnAutopilot(Autopilot):
                 return action
             self.mode = "hold"
 
-        env, p = self.env, self.env.planet
+        env, p = self.env, self.env.sim.planet
         alt, vr, vt = info["altitude"], info["vr"], info["vt"]
         prograde = math.atan2(vr, max(1.0, vt))
 
@@ -154,7 +154,7 @@ class ReturnAutopilot(Autopilot):
         slow = 1.0 / (1.0 + abs(x_err) / 2_500.0)
         vr_des = -max(2.0, slow * math.sqrt(10.0 * max(0.0, alt - 10.0)))
         a_cmd = p.surface_gravity + 1.0 * (vr_des - vr)
-        thrust = env.rocket.stages[env.state.stage].thrust
+        thrust = env.sim.rocket.stages[env.state.stage].thrust
         throttle = min(1.0, max(0.0, a_cmd * info["mass"] / thrust))
         pitch = math.radians(90.0 + max(-35.0, min(35.0, 0.5 * (vt - vt_des))))
         return self._act(pitch, throttle, info)

@@ -21,9 +21,7 @@ import argparse
 import numpy as np
 import pygame
 
-from orbital_gym.missions.orbit_and_return import OrbitAndReturnEnv
-from orbital_gym.missions.to_moon import ToMoonEnv
-from orbital_gym.missions.to_orbit import TwoStageToOrbitEnv
+from orbital_gym.registry import orbit_and_return, to_moon, two_stage_to_orbit
 
 
 def main():
@@ -34,9 +32,9 @@ def main():
     args = ap.parse_args()
 
     env_cls = {
-        "orbit": TwoStageToOrbitEnv,
-        "return": OrbitAndReturnEnv,
-        "moon": ToMoonEnv,
+        "orbit": two_stage_to_orbit,
+        "return": orbit_and_return,
+        "moon": to_moon,
     }[args.mission]
     env = env_cls(
         planet=args.planet,
@@ -83,14 +81,14 @@ def main():
 
         if not done:
             action = [2.0 * throttle - 1.0, turn]
-            if not env.auto_stage:
+            if not env.sim.auto_stage:
                 action.append(1.0 if stage_cmd else -1.0)
             for _ in range(warp):
                 # render only on the last warp substep (env renders in step())
                 env.render_mode = "human" if _ == warp - 1 else None
                 _obs, _r, terminated, truncated, info = env.step(np.array(action, dtype=np.float32))
                 env.render_mode = "human"
-                action = [2.0 * throttle - 1.0, turn] + ([-1.0] if not env.auto_stage else [])
+                action = [2.0 * throttle - 1.0, turn] + ([-1.0] if not env.sim.auto_stage else [])
                 if terminated or truncated:
                     done = True
                     print(f"episode over: {info['termination']} (press R to reset)")

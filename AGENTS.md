@@ -7,22 +7,25 @@ session. `DESIGN.md` is the source of truth for what to build;
 
 ## Architecture in one paragraph
 
-`orbital_gym` is a family of 2D rocket-mission Gymnasium environments on one
-physics core (`TwoStageToOrbitEnv`: point-mass rocket, inverse-square
-gravity, exponential atmosphere, staging, attitude set-point). Missions
-extend it through three hooks (`_extra_acceleration`, `_step_reward`,
-`_obs`/`_info`): launch to orbit, orbit and return, a lunar landing with an
-on-rails moon, and a three-stage flight to a Mars-like planet around a star.
-Scripted pilots prove each mission closes and supply start states; the RL
-layer wraps a mission as a learnable task (expert state bank, curriculum,
-moon-frame actions, zero-effort guidance channels, shaped reward) and a PPO
-trainer with an MLflow experiment log. Dependencies point down: presets →
-missions → (rendering, autopilots) → rl → scripts. See `DESIGN.md`.
+`orbital_gym` is a family of 2D rocket-mission Gymnasium environments built
+from three objects (decision 0011): a `Simulation` (point-mass rocket,
+inverse-square gravity from a list of bodies, exponential atmosphere, staging,
+landing legs, escape guard; no rewards), a `Mission` (reward, terminations,
+observation, info) and an `OrbitalEnv` that composes them and publishes a
+frozen `FlightState`. Four missions: launch to orbit, orbit and return, a
+lunar landing with an on-rails moon, and a three-stage flight to a Mars-like
+planet around a star. Each registered id is a factory in
+`orbital_gym/registry.py`. Scripted pilots prove each mission closes and
+supply start states; the RL layer wraps a mission as a learnable task (expert
+state bank, curriculum, moon-frame actions, zero-effort guidance channels,
+shaped reward) and a PPO trainer with an MLflow experiment log. Dependencies
+point down: presets → simulation → missions → env → (rendering, autopilots) →
+rl → scripts. See `DESIGN.md`.
 
 ## Directory layout
 
 ```
-orbital_gym/            the package (presets.py, missions/, rendering.py, autopilots/, rl/)
+orbital_gym/            the package (presets.py, simulation.py, env.py, registry.py, missions/, rendering.py, autopilots/, rl/)
 scripts/                command-line entry points: train, fly, evaluate, autopilot demo, explog
 tests/                  pytest suite (smoke test + one module per mission + rl)
 tools/                  repository tooling run by `make check` (layout, commit-msg)
@@ -70,9 +73,10 @@ Tool versions and the dev extra are in `pyproject.toml`.
 - The README benchmark table is the output of `python scripts/benchmark.py`
   (decision 0009). A change that moves a row ships with the regenerated
   table.
-- `ToMarsEnv` exposes its target through the moon hook names
-  (`moon`, `_moon_world`, …) so the renderer works; `DESIGN.md` schedules a
-  `CelestialBody` abstraction to replace this.
+- A mission never integrates anything and never writes Simulation state
+  (the one exception: Mars's `target_phase0` reset option rebuilds
+  `sim.bodies`). Solvers read `env.state`, `info`, `env.sim.*` and
+  `env.mission.*`, never private fields.
 - Patched conics do not work in the compact Mars system: the star's tide
   does ~1 km/s of work during the climb-out. The Mars pilot plans departure
   by simulating the full force model ahead.

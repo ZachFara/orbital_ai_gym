@@ -1,4 +1,4 @@
-"""Pygame renderer for TwoStageToOrbitEnv.
+"""Pygame renderer for OrbitalEnv.
 
 Design notes:
 - The camera is Auto by default: it eases between a rocket-following view
@@ -32,6 +32,7 @@ from typing import Any, ClassVar
 
 import numpy as np
 
+from .simulation import Simulation
 from .vehicle_art import build_vehicle, draw_stage, plume
 
 W, H = 960, 720
@@ -111,13 +112,20 @@ def _free_spot(rect: Any, taken: list[Any], step: int | None = None) -> Any:
 
 
 class Renderer:
-    def __init__(self, env, mode: str):
+    def __init__(self, sim: Simulation, mode: str, fps: int = 30):
         import pygame
 
         self.pg = pygame
-        self.env = env
+        self.sim = sim
         self.mode = mode
-        self.state = env.state  # replaced by every draw()
+        self.fps = fps
+        self.state = sim.flight_state(site_angle=None, termination=None)  # replaced by every draw()
+        # orbit circles around the star: the planet's own orbit, then each body's
+        self.system_orbit_radii: list[float] = (
+            []
+            if sim.frame is None
+            else [sim.frame.radius] + [b.rails.radius for b in sim.bodies if b.rails is not None]
+        )
         self.info: dict = {}
         self.trail: list = []
         pygame.font.init()
@@ -144,7 +152,7 @@ class Renderer:
             (o, rng.uniform(250.0, 900.0), rng.uniform(40.0, 150.0))
             for o in (rng.uniform(-30000.0, 30000.0) for _ in range(34))
         ]
-        self._art = build_vehicle(env.rocket)
+        self._art = build_vehicle(sim.rocket)
         self._span = None  # smoothed view half-width, m
         self.blend = 0.0  # smoothed rocket-view -> map-view factor
         self._fblend = 0.0  # smoothed planet-focus -> moon-focus factor
@@ -161,7 +169,7 @@ class Renderer:
     def _bodies(self):
         """The env's secondary `CelestialBody` objects (none for the pure
         launch-planet missions)."""
-        return list(getattr(self.env, "bodies", []))
+        return list(self.sim.bodies)
 
     def _soi(self):
         """The body whose sphere of influence the rocket is in:
@@ -169,25 +177,25 @@ class Renderer:
         win over the planet (smallest sphere first); a star counts only once
         the rocket has left the planet's own sphere; `body` is None for the
         launch planet."""
-        env, fs = self.env, self.state
+        sim, fs = self.sim, self.state
         if fs.soi == "planet":
-            return "planet", 0.0, 0.0, env.planet.mu, env.planet.radius, None
+            return "planet", 0.0, 0.0, sim.planet.mu, sim.planet.radius, None
         body = next(b for b in self._bodies() if b.name == fs.soi)
         bx, by = body.position(fs.time)
         return body.name, bx, by, body.mu, body.radius, body
 
     def _system_span(self) -> float:
         """Half-width of the whole-system view: the widest orbit around the star."""
-        radii = list(getattr(self.env, "system_orbit_radii", []))
+        radii = list(self.system_orbit_radii)
         return 1.05 * max(radii) if radii else 0.0
 
     def _auto_camera(self):
         """The automatic framing: (centre x, centre y, half-width m). The span
         snaps to a ladder of levels (hysteresis) and eases to each new level,
         so the view zooms in calm steps instead of tracking altitude."""
-        env = self.env
+        sim = self.sim
         fs = self.state
-        p = env.planet
+        p = sim.planet
         c = p.space_altitude
         alt = max(0.0, fs.altitude)
         peri, apo = fs.periapsis, fs.apoapsis
@@ -307,7 +315,7 @@ class Renderer:
         its moon with room around them."""
         t = self.state.time
         reach = [1.3 * (math.hypot(*b.position(t)) + b.radius) for b in self._bodies()]
-        return max([self._system_span(), 8.0 * self.env.planet.radius, *reach])
+        return max([self._system_span(), 8.0 * self.sim.planet.radius, *reach])
 
     def _go_manual(self) -> None:
         if self.auto:
@@ -487,7 +495,7 @@ class Renderer:
             pg.draw.aalines(self.surf, edge, False, pts)
 
     def _draw_atmosphere(self, cam):
-        p = self.env.planet
+        p = self.sim.planet
         top = 1.25 * p.space_altitude
         n = 20
         for i in reversed(range(n)):
@@ -505,7 +513,7 @@ class Renderer:
             self._taken.append(rect.inflate(4, 2))
 
     def _draw_space_line(self, cam):
-        p = self.env.planet
+        p = self.sim.planet
         radius = p.radius + p.space_altitude
         ang0, half = self._surface_angles(cam, radius)
         n = max(48, int(half * 200))
@@ -528,7 +536,7 @@ class Renderer:
 
     def _draw_surface_features(self, cam):
         pg = self.pg
-        p = self.env.planet
+        p = self.sim.planet
         ppm = cam[2]
         R = p.radius
         if ppm < 0.012:  # features would be sub-pixel noise; mark the pad instead
@@ -562,7 +570,7 @@ class Renderer:
         near-parabolic paths draw as the arc ahead of the rocket -- an
         arriving lander is hyperbolic relative to the moon right up to the
         capture burn, and it should still see where it is headed."""
-        env = self.env
+        sim = self.sim
         fs = self.state
         _soi_name, bx, by, mu, body_r, body = self._soi()
         rx, ry = fs.x - bx, fs.y - by
@@ -578,8 +586,8 @@ class Renderer:
             r_lim = 3.0 * self._system_span()
         else:
             vx, vy = fs.vx, fs.vy
-            min_apo = 0.3 * env.planet.space_altitude
-            r_lim = 3.2 * env.planet.radius
+            min_apo = 0.3 * sim.planet.space_altitude
+            r_lim = 3.2 * sim.planet.radius
         r = math.hypot(rx, ry)
         v2 = vx * vx + vy * vy
         energy = 0.5 * v2 - mu / r
@@ -668,11 +676,10 @@ class Renderer:
     def _draw_star(self, body, cam):
         """A star, and the orbit circles of the system around it (only when
         the view is wide enough to show them)."""
-        env = self.env
         fs = self.state
         center = self._to_screen(*body.position(fs.time), cam)
         ppm = cam[2]
-        for radius in getattr(env, "system_orbit_radii", []):
+        for radius in self.system_orbit_radii:
             r_px = radius * ppm
             if 20 < r_px < 20000 and self._on_screen(center, margin=r_px + 50):
                 self.pg.draw.circle(self.surf, SYSTEM_ORBIT, center, r_px, width=1)
@@ -725,15 +732,15 @@ class Renderer:
 
     def _vacuum(self) -> float:
         """0 at sea level .. 1 with no air at all, around the body the rocket is bound to."""
-        fs, env = self.state, self.env
+        fs, sim = self.state, self.sim
         if fs.soi != "planet":
             return 1.0
-        return 1.0 - min(1.0, env.planet.density(fs.altitude) / env.planet.rho0)
+        return 1.0 - min(1.0, sim.planet.density(fs.altitude) / sim.planet.rho0)
 
     def _legs_out(self) -> bool:
         """v1 touchdown rules: legs come down within 300 m of the surface or on contact."""
         fs = self.state
-        if getattr(self.env, "touchdown", None) is None:
+        if self.sim.touchdown is None:
             return False
         _, cx, cy, _, radius, _ = self._soi()
         return fs.contact or math.hypot(fs.x - cx, fs.y - cy) - radius < 300.0
@@ -846,7 +853,7 @@ class Renderer:
 
     def _draw_hud(self):
         pg = self.pg
-        env = self.env
+        sim = self.sim
         fs = self.state
         info = self.info
         soi_name, _bx, _by, _mu, _r, body = self._soi()
@@ -860,7 +867,7 @@ class Renderer:
         rows += [
             (f"dv {_fmt(info['dv_remaining'])}", f"t {_fmt(info['time'])} s"),
             (
-                f"stage {info['stage'] + 1}/{len(env.rocket.stages)}",
+                f"stage {info['stage'] + 1}/{len(sim.rocket.stages)}",
                 f"R {_fmt(info['episode_return'], 1)}",
             ),
         ]
@@ -874,10 +881,10 @@ class Renderer:
             y += 24
 
         # right: fuel per stage and the throttle, labelled
-        n = len(env.rocket.stages)
+        n = len(sim.rocket.stages)
         self.surf.blit(self._panel(190, 20 + 24 * (n + 1)), (W - 200, 10))
         y = 20
-        for i, st in enumerate(env.rocket.stages):
+        for i, st in enumerate(sim.rocket.stages):
             frac = fs.fuel / st.prop_mass if i == fs.stage else (0.0 if i < fs.stage else 1.0)
             color = TEXT if i == fs.stage else TEXT_DIM
             self.surf.blit(self.font_small.render(f"Stage {i + 1}", True, color), (W - 192, y))
@@ -950,7 +957,7 @@ class Renderer:
         for x, y, r in self.stars:
             pg.draw.circle(self.surf, STAR, (x, y), r)
         self._draw_atmosphere(cam)
-        self._fill_below(self.env.planet.radius, GROUND, cam, edge=GROUND_EDGE)
+        self._fill_below(self.sim.planet.radius, GROUND, cam, edge=GROUND_EDGE)
         self._draw_surface_features(cam)
         self._draw_space_line(cam)
         self._draw_orbit(cam)
@@ -965,7 +972,7 @@ class Renderer:
             self.window.blit(self.surf, (0, 0))
             pg.event.pump()
             pg.display.flip()
-            self.clock.tick(self.env.metadata["render_fps"])
+            self.clock.tick(self.fps)
             return None
         frame = pg.surfarray.array3d(self.surf)
         return np.transpose(frame, (1, 0, 2))

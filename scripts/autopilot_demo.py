@@ -30,10 +30,8 @@ from orbital_gym.autopilots import (
     ReturnAutopilot,
     lambert,
 )
-from orbital_gym.missions.orbit_and_return import OrbitAndReturnEnv
-from orbital_gym.missions.to_mars import ToMarsEnv
-from orbital_gym.missions.to_moon import ToMoonEnv
-from orbital_gym.missions.to_orbit import TwoStageToOrbitEnv
+from orbital_gym.env import OrbitalEnv
+from orbital_gym.registry import orbit_and_return, to_mars, to_moon, two_stage_to_orbit
 
 __all__ = [
     "Autopilot",
@@ -46,7 +44,7 @@ __all__ = [
 ]
 
 
-def fly(env: TwoStageToOrbitEnv, verbose: bool = True, pilot=None):
+def fly(env: OrbitalEnv, verbose: bool = True, pilot=None):
     _obs, info = env.reset()
     pilot = pilot or Autopilot(env)
     total_reward, last_print = 0.0, -1e9
@@ -85,19 +83,19 @@ def main():
         kwargs["render_mode"] = "human"
 
     if args.mission == "return":
-        env = OrbitAndReturnEnv(**kwargs)
+        env = orbit_and_return(**kwargs)
         pilot = ReturnAutopilot(env)
     elif args.mission == "moon":
-        env = ToMoonEnv(**kwargs)
+        env = to_moon(**kwargs)
         pilot = MoonAutopilot(env)
     elif args.mission == "mars":
         kwargs.pop("planet", None)
-        env = ToMarsEnv(**kwargs)
+        env = to_mars(**kwargs)
         pilot = MarsAutopilot(env)
     else:
-        env = TwoStageToOrbitEnv(**kwargs)
+        env = two_stage_to_orbit(**kwargs)
         pilot = Autopilot(env)
-    print(orbital_gym.describe(env.rocket, env.planet))
+    print(orbital_gym.describe(env.sim.rocket, env.sim.planet))
     print("-" * 72)
     total_reward, info = fly(env, pilot=pilot)
     print("-" * 72)
@@ -105,7 +103,7 @@ def main():
     apo_s = "inf" if not math.isfinite(apo) else f"{apo / 1000:.1f} km"
     print(f"end: {info['termination']}  after {info['time']:.0f} s")
     print(
-        f"orbit: {info['periapsis'] / 1000:.1f} x {apo_s} (cutoff {env.planet.space_altitude / 1000:.0f} km)"
+        f"orbit: {info['periapsis'] / 1000:.1f} x {apo_s} (cutoff {env.sim.planet.space_altitude / 1000:.0f} km)"
     )
     if "pad_downrange" in info:
         print(
@@ -119,15 +117,14 @@ def main():
             f"{info['mars_site_distance'] / 1000:.0f} km from the site"
         )
     elif "moon_distance" in info:
-        mvx, mvy = env._moon_velocity()
-        rel = math.hypot(env._vx - mvx, env._vy - mvy)
+        rel = info["moon_rel_speed"]
         print(
-            f"moon: {(info['moon_distance'] - env.moon.radius) / 1000:.1f} km "
+            f"moon: {(info['moon_distance'] - env.mission.target_body.radius) / 1000:.1f} km "
             f"above the surface, {rel:.0f} m/s relative, "
             f"{info['moon_site_distance'] / 1000:.0f} km from the site"
         )
     print(
-        f"delta-v used {info['dv_used']:.0f} m/s of {env.total_delta_v():.0f} m/s budget "
+        f"delta-v used {info['dv_used']:.0f} m/s of {env.sim.total_delta_v():.0f} m/s budget "
         f"({info['dv_remaining']:.0f} m/s still in the tank)"
     )
     print(f"episode return: {total_reward:.1f}")

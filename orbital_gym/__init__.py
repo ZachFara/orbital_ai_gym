@@ -18,12 +18,9 @@ env = gym.make("MoonLandingFromOrbit-v0", level=0.3)  # start closer to touchdow
 env = gym.make("MarsLandingFromOrbit-v0")             # the same leg at Mars
 """
 
-from gymnasium.envs.registration import register
-
-from .missions.orbit_and_return import OrbitAndReturnEnv
-from .missions.to_mars import ToMarsEnv
-from .missions.to_moon import ToMoonEnv
-from .missions.to_orbit import TwoStageToOrbitEnv
+from . import registry as _registry  # noqa: F401  (registers the ids)
+from .env import OrbitalEnv
+from .missions import MarsMission, Mission, MoonMission, OrbitMission, ReturnMission
 from .presets import (
     MOONS,
     PLANETS,
@@ -40,6 +37,8 @@ from .presets import (
     describe,
     total_delta_v,
 )
+from .simulation import Simulation, VehicleState
+from .state import FlightState
 from .touchdown import TouchdownRules
 
 __version__ = "0.1.0"
@@ -49,65 +48,23 @@ __all__ = [
     "ROCKETS",
     "STARS",
     "SYSTEMS",
+    "FlightState",
+    "MarsMission",
+    "Mission",
     "Moon",
-    "OrbitAndReturnEnv",
+    "MoonMission",
+    "OrbitMission",
+    "OrbitalEnv",
     "OrbitingBody",
     "Planet",
+    "ReturnMission",
     "Rocket",
+    "Simulation",
     "Stage",
     "Star",
     "StarSystem",
-    "ToMarsEnv",
-    "ToMoonEnv",
     "TouchdownRules",
-    "TwoStageToOrbitEnv",
+    "VehicleState",
     "describe",
     "total_delta_v",
 ]
-
-# The envs enforce their own max_episode_steps (needed for internal reward
-# bookkeeping), so no TimeLimit wrapper here.
-register(
-    id="TwoStageToOrbit-v0",
-    entry_point="orbital_gym.missions.to_orbit:TwoStageToOrbitEnv",
-    max_episode_steps=None,
-)
-register(
-    id="OrbitAndReturn-v0",
-    entry_point="orbital_gym.missions.orbit_and_return:OrbitAndReturnEnv",
-    max_episode_steps=None,
-)
-register(
-    id="ToMoon-v0",
-    entry_point="orbital_gym.missions.to_moon:ToMoonEnv",
-    max_episode_steps=None,
-)
-register(
-    id="ToMars-v0",
-    entry_point="orbital_gym.missions.to_mars:ToMarsEnv",
-    max_episode_steps=None,
-)
-# v1 landing rules (decision 0010): legs with contact limits and a hold
-register(
-    id="ToMoon-v1",
-    entry_point="orbital_gym.missions.to_moon:ToMoonEnv",
-    max_episode_steps=None,
-    kwargs={"touchdown": TouchdownRules()},
-)
-# The practice ladder (decision 0008): one leg of a mission, from shipped
-# expert state. The wrapper enforces its own step window.
-register(
-    id="MoonLandingFromOrbit-v0",
-    entry_point="orbital_gym.rl.landing:MoonLandingFromOrbit",
-    max_episode_steps=None,
-)
-register(
-    id="MarsLandingFromOrbit-v0",
-    entry_point="orbital_gym.rl.landing:MarsLandingFromOrbit",
-    max_episode_steps=None,
-)
-register(
-    id="MoonLandingFromOrbit-v1",
-    entry_point="orbital_gym.rl.landing:MoonLandingFromOrbitV1",
-    max_episode_steps=None,
-)

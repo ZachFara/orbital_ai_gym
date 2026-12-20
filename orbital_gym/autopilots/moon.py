@@ -8,8 +8,8 @@ import math
 
 import numpy as np
 
-from ..missions.to_moon import ToMoonEnv
-from ..missions.to_orbit import _wrap_pi
+from ..env import OrbitalEnv
+from ..kinematics import wrap_pi as _wrap_pi
 from .base import LocalState, Pilot
 
 
@@ -77,7 +77,7 @@ class MoonAutopilot(Pilot):
     # geometry, so the SAME wait hits any site.
     DEORBIT_PERI = -40_000.0  # burn retrograde until periapsis drops to here, m
 
-    def __init__(self, env: ToMoonEnv, divert: bool = False, orbit: bool = False):
+    def __init__(self, env: OrbitalEnv, divert: bool = False, orbit: bool = False):
         super().__init__(env)
         # Orbit-first is opt-in: off, the pilot flies the frozen direct-descent
         # baseline. On, it captures into a low circular moon orbit before the
@@ -90,7 +90,7 @@ class MoonAutopilot(Pilot):
         # natural landing; far sites (e.g. the preset 0 deg) are out of reach
         # and it lands soft where it can.
         self.enable_divert = divert
-        p = env.planet
+        p = env.sim.planet
         self.peri_target = self.PERI_FRAC * p.space_altitude
         self.h_ref = self.LEVEL_FRAC * p.space_altitude
         self.turn_end = self.TURN_END_FRAC * p.space_altitude
@@ -105,7 +105,7 @@ class MoonAutopilot(Pilot):
     @property
     def body(self):
         """The landing target: the env's `CelestialBody` on rails."""
-        return self.env.target_body
+        return self.env.mission.target_body
 
     def _state(self):
         e, b = self.env, self.body
@@ -145,7 +145,7 @@ class MoonAutopilot(Pilot):
     def _ascent(self, s: LocalState, info: dict) -> np.ndarray | None:
         """Gravity-turn schedule, coast to apoapsis, level injection burn.
         Returns None once the parking orbit is reached (mode 'hold')."""
-        p = self.env.planet
+        p = self.env.sim.planet
         u, tw = s.u, s.tw
         if self.mode == "ascend":
             if math.isfinite(s.apo) and s.apo >= self.h_ref:
@@ -208,7 +208,7 @@ class MoonAutopilot(Pilot):
         """Each step, solve (Kepler) for the apoapsis a TLI-right-now would
         need to meet the moon at the orbit crossing; fire when it enters the
         band. No instantaneous window to miss."""
-        p, moon = self.env.planet, self.body
+        p, moon = self.env.sim.planet, self.body
         _, _, moon_ang, w_m, _, _ = self._state()
         r2 = moon.rails.radius
         rn = s.rn
@@ -241,7 +241,7 @@ class MoonAutopilot(Pilot):
     def _transfer(self, s: LocalState, info: dict) -> np.ndarray:
         """TLI burn, coast to the moon, then retro brake and descent (or the
         orbit-first capture, deorbit and powered descent)."""
-        env, p, moon = self.env, self.env.planet, self.body
+        env, p, moon = self.env, self.env.sim.planet, self.body
         _, _, _, _, mpos, mvel = self._state()
         if self.mode == "tli":
             # burn prograde up to the transfer-ellipse speed, throttle

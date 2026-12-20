@@ -2,7 +2,8 @@ import gymnasium as gym
 import numpy as np
 import pytest
 
-from orbital_gym.missions.to_moon import ToMoonEnv
+from orbital_gym.registry import to_moon
+from tests.helpers import teleport
 
 IDLE = np.array([-1.0, 0.0, 0.0], dtype=np.float32)  # throttle 0, hold attitude
 SPIN = np.array([-1.0, 0.0, 1.0], dtype=np.float32)  # throttle 0, point at horizon
@@ -24,27 +25,27 @@ def test_moon_rails_are_keplerian():
     """
     import math
 
-    env = ToMoonEnv()
-    kepler = 2.0 * math.pi * math.sqrt(env.moon.orbit_radius**3 / env.planet.mu)
-    assert env.moon.orbit_period == pytest.approx(kepler, rel=1e-9)
+    env = to_moon()
+    kepler = 2.0 * math.pi * math.sqrt(env.mission.target_body.rails.radius**3 / env.sim.planet.mu)
+    assert env.mission.target_body.rails.period == pytest.approx(kepler, rel=1e-9)
 
 
 def test_turn_penalty_is_inherited():
-    env = ToMoonEnv()
+    env = to_moon()
     env.reset()
     total = 0.0
     for _ in range(5):  # 5 steps of full-rate slew toward the horizon
         _, r, *_ = env.step(SPIN)
         total += r
-    assert total == pytest.approx(-5.0 * env.turn_penalty * env.step_duration, rel=1e-6)
+    assert total == pytest.approx(-5.0 * env.mission.turn_penalty * env.sim.step_duration, rel=1e-6)
 
 
 def test_orbit_progress_requires_stable_orbit():
-    env = ToMoonEnv()
+    env = to_moon()
     env.reset()
-    p = env.planet
+    p = env.sim.planet
     alt = 200_000.0
-    env._teleport(0.0, p.radius + alt, 0.4 * p.circular_velocity(alt), 100.0)
+    teleport(env, 0.0, p.radius + alt, 0.4 * p.circular_velocity(alt), 100.0)
     for _ in range(20):
         _, _, _, _, info = env.step(IDLE)
     assert info["orbit"] is False
@@ -52,9 +53,11 @@ def test_orbit_progress_requires_stable_orbit():
 
 
 def test_moon_extra_acceleration_is_nonzero():
-    env = ToMoonEnv()
+    env = to_moon()
     env.reset()
-    ax, ay = env._extra_acceleration(env._rx, env._ry, env._vx, env._vy)
+    ax, ay = env.sim.extra_acceleration(
+        env.sim.vehicle.x, env.sim.vehicle.y, env.sim.vehicle.vx, env.sim.vehicle.vy
+    )
     assert abs(ax) + abs(ay) > 0.0
 
 
@@ -67,17 +70,19 @@ def test_soi_frame_switch_and_impact_predictor():
     """
     import math
 
-    env = ToMoonEnv()
+    env = to_moon()
     env.reset()
     # co-moving with the moon, 5 km above its surface (directly above the
     # site: the test drop point is on the far face, where the site sits),
     # tank dry
-    mx, my = env._moon_world()
+    mx, my = env.mission.target_body.position(env.sim.time)
     mn = math.hypot(mx, my)
-    d = env.moon.radius + 5_000.0
-    env._teleport(mx + mx / mn * d, my + my / mn * d, *env._moon_velocity())
-    env._stage = len(env.rocket.stages) - 1
-    env._fuel = 0.0
+    d = env.mission.target_body.radius + 5_000.0
+    teleport(
+        env, mx + mx / mn * d, my + my / mn * d, *env.mission.target_body.velocity(env.sim.time)
+    )
+    env.sim.vehicle.stage = len(env.sim.rocket.stages) - 1
+    env.sim.vehicle.fuel = 0.0
 
     _obs, _, terminated, _, info = env.step(IDLE)
     assert info["soi"] == "moon"
@@ -103,7 +108,7 @@ def test_moon_autopilot_soft_lands_on_the_moon():
     """
     from orbital_gym.autopilots import MoonAutopilot
 
-    env = ToMoonEnv()
+    env = to_moon()
     _obs, info = env.reset()
     pilot = MoonAutopilot(env)
     while True:
@@ -112,5 +117,5 @@ def test_moon_autopilot_soft_lands_on_the_moon():
             break
     assert info["transfer"] is True  # orbit hold completed, phase 2 entered
     assert info["termination"] in ("landed_moon", "landed_moon_site")
-    assert info["moon_rel_speed"] <= env.moon_landing_speed
+    assert info["moon_rel_speed"] <= env.mission.landing_speed
     assert info["dv_remaining"] > 0.0  # landed under power, not on fumes

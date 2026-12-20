@@ -58,7 +58,7 @@ orbital_gym/
   state.py           FlightState                                   NEW (MIT-895)
   simulation.py      Simulation, VehicleState, Debris, StepSummary NEW (MIT-896)
   env.py             OrbitalEnv                                    NEW (MIT-897)
-  registry.py        factory functions, register() calls, deprecated aliases  NEW (MIT-897)
+  registry.py        factory functions, register() calls                      NEW (MIT-897)
   rendering.py       Renderer (reads FlightState, see 4.3)
   missions/
     __init__.py      exports the mission classes
@@ -568,22 +568,22 @@ reproduce it. The old id's factory path does not change. Namespaced ids
 Public exports from `orbital_gym`: `OrbitalEnv`, `Simulation`,
 `VehicleState`, `FlightState`, `Mission`, `OrbitMission`, `ReturnMission`,
 `MoonMission`, `MarsMission`, `LandingFromOrbit`, `TouchdownRules`, the
-presets (as today), and the deprecated aliases below. The factories are
+presets (as today). The factories are
 imported from `orbital_gym.registry`.
 
 ### 7. Backward compatibility
 
-- **Deprecated aliases.** `TwoStageToOrbitEnv`, `OrbitAndReturnEnv`,
-  `ToMoonEnv` and `ToMarsEnv` become module-level callables in `registry.py`,
-  exported from `orbital_gym`. Each one emits a `DeprecationWarning` and
-  calls its factory with the same kwargs.
-  - They cover construction only. `isinstance` against them and the old
-    helper methods (`set_site_angle`, `_moon_world`, `rocket_helio`, …) are
-    gone.
-  - They ship in the first published release and are deleted in the next.
-  - `orbital_gym.missions.<module>.<OldName>` paths are not kept. The
-    package was never published, and every in-repo caller moves in the same
-    PR.
+- **No deprecated aliases (owner decision, 2026-12-20).** `TwoStageToOrbitEnv`,
+  `OrbitAndReturnEnv`, `ToMoonEnv` and `ToMarsEnv` are deleted outright in
+  MIT-897, not aliased: the package was never published, so nothing outside
+  the repository can depend on them. Every in-repo caller moved in the same
+  PR (scripts, tests, pilots, the practice envs, the benchmark, the README).
+  Construction goes through the factories in `orbital_gym.registry`
+  (`two_stage_to_orbit`, `orbit_and_return`, `to_moon`, `to_mars`) or
+  `OrbitalEnv(Simulation(...), <Mission>(...))`. `isinstance` against the old
+  names and the old helper methods (`set_site_angle`, `_moon_world`,
+  `rocket_helio`, …) are gone; `orbital_gym.missions.<module>.<OldName>`
+  paths are not kept.
 - **Deleted:** `orbital_gym/two_stage_env.py` (MIT-897) and
   `orbital_gym/rl/moon_landing.py`, the pickle shim (MIT-898). The `cache/`
   pickles stop being read.
@@ -661,7 +661,7 @@ MIT-901 and MIT-902.
 | MIT-893 (prerequisite) | The parity gate. |
 | **MIT-895** FlightState | Adds `state.py`. The current base env builds `self.state` at the end of `reset()`, `step()` and `_teleport()` (with class defaults `bodies = []`, `planet_soi = inf`, `_site_angle = None`, `_contact = False`, `_hold = 0.0` so one builder serves every mission; `soi` uses the 4.1 rule). `LandingEnv._place` refreshes `u.state`. The renderer and every pilot read `env.state` instead of private fields; `Renderer.draw(state, info)` takes the info the env returns; `env._trail` becomes `env.trail`. `Guidance.from_env` becomes `Guidance.from_state(body, state, site_angle)`. Enables `SLF001` (section 8). Static public attributes (`env.planet`, `env.rocket`, `env.bodies`, `env.target_body`, Mars's `star`, `target`, `home_rails`, …) stay readable until MIT-897. |
 | **MIT-896** Simulation | Adds `simulation.py` (Simulation, VehicleState, Debris, StepSummary) with every row of the 4.1 hook table. `TwoStageToOrbitEnv` holds a `Simulation` and keeps only its reward, observation and info. ToMoon and ToMars keep their hooks for one more ticket, delegating gravity, legs and escape to `self.sim`. `simulation.py` passes mypy strict and C901 from the start; the `to_orbit.py` baseline entries are deleted. |
-| **MIT-897** Missions + OrbitalEnv | Adds `missions/base.py`, the four mission classes, `env.py` and `registry.py`. Registrations move to factories; aliases per section 7; `two_stage_env.py` deleted. `Renderer(sim, mode, fps)` and `draw(state, info, trail)`. Pilots, benchmark and scripts move to `env.sim.*` and `env.mission.*`; the `scripts/autopilot_demo.py` SLF001 entry is removed. Tests use `sim.place` and `env.state`. Baseline entries for the four mission modules deleted. README section updated. AGENTS.md architecture paragraph, OO rule and the stale ToMars gotcha updated to this decision. `tests/test_smoke.py` builds one env through `OrbitalEnv(Simulation(...), OrbitMission(...))`. |
+| **MIT-897** Missions + OrbitalEnv | Adds `missions/base.py`, the four mission classes, `env.py` and `registry.py`. Registrations move to factories; no aliases (section 7); `two_stage_env.py` deleted. `Renderer(sim, mode, fps)` and `draw(state, info, trail)`. Pilots, benchmark and scripts move to `env.sim.*` and `env.mission.*`; the `scripts/autopilot_demo.py` SLF001 entry is removed. Tests use `sim.place` and `env.state`. Baseline entries for the four mission modules deleted. README section updated. AGENTS.md architecture paragraph, OO rule and the stale ToMars gotcha updated to this decision. `tests/test_smoke.py` builds one env through `OrbitalEnv(Simulation(...), OrbitMission(...))`. |
 | **MIT-898** practice data | Adds `missions/landing.py` (`StartStates`, `LandingFromOrbit`) and `data/*.npz`. The generator goes to `orbital_gym/rl/starts.py` (it moves to baselines in MIT-900) with `scripts/make_start_states.py`. The recipe env (`LandingEnv`, `FromOrbit` and the three id classes, `RewardConfig`, `REFERENCE_*`, `LandingTask` without `make_pilot`) moves from `rl/landing.py` to `missions/landing.py` unchanged in behaviour, using `LandingFromOrbit` for placement (decision 0007 covers its baseline entry). `rl/moon_landing.py` deleted. Adds the import-blocked test. |
 | **MIT-899** training aids | Decision 0012. Practice ids become `OrbitalEnv(..., start=LandingFromOrbit(...))` factories in `registry.py`. The recipe (shaped reward, guidance channels, lander action frame, `reference_recipe`) moves to `orbital_gym/rl/wrappers.py`. The trainer and `fly_moon_policy.py` use it. Remaining SLF001 entries removed. Practice goldens regenerated deliberately. |
 | **MIT-900** two packages | `git mv` into the section 8 layout. `autopilots/`, `rl/`, `benchmark.py` and the generator go to `orbital_gym_baselines`. Final contracts; clean-venv smoke; `make check` covers both packages. |
@@ -707,9 +707,7 @@ MIT-901 and MIT-902.
    named after the ids in snake case; `env.py`, `state.py`, `simulation.py`.
 3. **FlightState field names:** `x, y, vx, vy, theta`, against today's
    internal `rx, ry` and the guidance code's `rx, ry` arguments.
-4. **Alias lifetime:** the deprecated class-name aliases ship in the first
-   published release and go in the next. Alternatively, drop them now,
-   since nothing outside the repo uses the package yet.
+4. **Alias lifetime:** decided: no aliases (section 7).
 5. **The `target_phase0` reset option of ToMars-v0:** kept, though nothing in
    the repo uses it. Dropping it would remove the one place a mission writes
    Simulation configuration.

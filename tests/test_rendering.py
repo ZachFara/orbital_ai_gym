@@ -11,8 +11,7 @@ import numpy as np
 import pytest
 
 from orbital_gym.autopilots import MarsAutopilot, MoonAutopilot
-from orbital_gym.missions.to_mars import ToMarsEnv
-from orbital_gym.missions.to_moon import ToMoonEnv
+from orbital_gym.registry import to_mars, to_moon
 
 W, H = 960, 720
 
@@ -41,7 +40,7 @@ def _fly_to(env: Any, pilot: Any, stop: Any) -> dict[str, Any]:
 
 @pytest.mark.parametrize("site", [0.0, math.pi])
 def test_moon_mission_renders_in_every_frame_of_reference(site: float) -> None:
-    env = ToMoonEnv(render_mode="rgb_array")
+    env = to_moon(render_mode="rgb_array")
     env.reset(options={"site_angle": site})
     pilot = MoonAutopilot(env)
     _frame(env)  # on the pad
@@ -53,7 +52,7 @@ def test_moon_mission_renders_in_every_frame_of_reference(site: float) -> None:
 
 
 def test_mars_mission_renders_the_system_view_and_the_target() -> None:
-    env = ToMarsEnv(render_mode="rgb_array")
+    env = to_mars(render_mode="rgb_array")
     env.reset()
     pilot = MarsAutopilot(env)
     _frame(env)
@@ -67,13 +66,13 @@ def test_mars_mission_renders_the_system_view_and_the_target() -> None:
 
 
 def test_hud_reads_moon_relative_numbers_after_a_moon_landing() -> None:
-    env = ToMoonEnv(render_mode="rgb_array")
+    env = to_moon(render_mode="rgb_array")
     env.reset(options={"site_angle": 0.0})
     info = _fly_to(env, MoonAutopilot(env), lambda i: False)  # until the episode ends
     assert info["termination"].startswith("landed_moon")
     _frame(env)
     u: Any = env.unwrapped
-    head = u._renderer._headline(u.target_body)
+    head = u._renderer._headline(u.mission.target_body)
     # touched down on the moon: the moon-frame numbers are the (soft) impact
     # velocity, the planet-frame ones (the env's own info) still carry the
     # moon's orbital speed
@@ -84,7 +83,7 @@ def test_hud_reads_moon_relative_numbers_after_a_moon_landing() -> None:
     assert u._renderer._soi()[0] == "moon"
 
 
-def _human(env_cls: Any = ToMoonEnv) -> Any:
+def _human(env_cls: Any = to_moon) -> Any:
     """A human-mode env on SDL's dummy driver, with the frame clock disabled."""
     env = env_cls(render_mode="human")
     env.reset()
@@ -140,7 +139,7 @@ def test_camera_auto_manual_focus_and_marker() -> None:
 def test_rgb_array_ignores_manual_camera() -> None:
     import pygame
 
-    env = ToMoonEnv(render_mode="rgb_array")
+    env = to_moon(render_mode="rgb_array")
     env.reset()
     base = _frame(env)
     r: Any = env.renderer
@@ -169,7 +168,7 @@ def pygame_frame(r: Any) -> np.ndarray:
 
 
 def test_auto_close_up_is_a_few_hundred_metres_wide_on_the_pad_and_at_touchdown() -> None:
-    env = ToMoonEnv(render_mode="rgb_array")
+    env = to_moon(render_mode="rgb_array")
     env.reset(options={"site_angle": 0.0})
     _frame(env)
     assert env.renderer.view_span <= 250.0  # on the pad
@@ -204,7 +203,7 @@ def test_labels_are_nudged_clear_of_each_other_or_skipped() -> None:
 
 
 def test_hud_states_the_objective_and_labels_every_stage() -> None:
-    env = ToMarsEnv(render_mode="rgb_array")
+    env = to_mars(render_mode="rgb_array")
     env.reset(seed=0)
     u: Any = env.unwrapped
     u.render()
@@ -212,4 +211,4 @@ def test_hud_states_the_objective_and_labels_every_stage() -> None:
     _, _, _, _, _, body = r._soi()
     phase, goal, _ = r._status(u._info(), "planet", body)
     assert (phase, goal) == ("ON THE PAD", "Reach orbit")
-    assert len(u.rocket.stages) == 3
+    assert len(u.sim.rocket.stages) == 3
