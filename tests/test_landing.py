@@ -1,16 +1,16 @@
 """The landing task spec: the moon task is the published configuration,
-the Mars task is the same recipe scaled to its body, and the old module
-path still resolves the bank classes (cached pickles)."""
+the Mars task is the same recipe scaled to its body."""
 
 from __future__ import annotations
 
+import subprocess
+import sys
 from typing import Any
 
 import gymnasium as gym
 import numpy as np
 import pytest
 
-from orbital_gym.rl import landing, moon_landing
 from orbital_gym.rl.landing import (
     MARS_TASK,
     MOON_TASK,
@@ -31,10 +31,23 @@ def test_moon_task_is_the_reference_and_mars_is_scaled() -> None:
     assert MoonLandingFromOrbit.TASK is MOON_TASK and MarsLandingFromOrbit.TASK is MARS_TASK
 
 
-def test_old_module_path_resolves_the_bank_classes() -> None:
-    assert moon_landing.StateBank is landing.StateBank
-    assert moon_landing.BankEntry is landing.BankEntry
-    assert moon_landing.MoonLandingEnv is landing.MoonLandingEnv
+def test_practice_envs_run_without_the_autopilots() -> None:
+    code = """
+import sys
+class Block:
+    def find_spec(self, name, path=None, target=None):
+        if name == "orbital_gym.autopilots" or name.startswith("orbital_gym.autopilots."):
+            raise ImportError("blocked: " + name)
+sys.meta_path.insert(0, Block())
+import gymnasium as gym, numpy as np, orbital_gym
+for env_id in ("MoonLandingFromOrbit-v0", "MoonLandingFromOrbit-v1", "MarsLandingFromOrbit-v0"):
+    env = gym.make(env_id)
+    env.reset(seed=0)
+    for _ in range(5):
+        env.step(np.zeros(3, np.float32))
+assert "orbital_gym.autopilots" not in sys.modules
+"""
+    subprocess.run([sys.executable, "-c", code], check=True)
 
 
 @pytest.mark.parametrize("env_id", ["MoonLandingFromOrbit-v0", "MarsLandingFromOrbit-v0"])

@@ -84,13 +84,13 @@ Tool versions and the dev extra are in `pyproject.toml`.
   (`tests/golden/`). A change that moves them is deliberate: run
   `python tools/update_goldens.py` and explain the diff in the PR. Slow
   cases run under `make parity` (CI runs it too); the reference-PPO check
-  reads `$ORBITAL_MODELS_DIR` (default `models/`) and skips without it. Goldens record the platform that made them; practice
-  ids compare loosely (rel 1e-5) across platforms because their state banks
-  are rebuilt per machine (strict once MIT-898 ships the bank as data).
+  reads `$ORBITAL_MODELS_DIR` (default `models/`) and skips without it. Goldens record the platform that made them. The practice ids'
+  start states are shipped data (`orbital_gym/data/*.npz`, made by
+  `scripts/build_start_states.py`), so they compare strictly everywhere.
 - Physics code uses mathematical names (`R`, `E`, `H`); ruff's naming rules
   for those are off on purpose.
 - The experiment store (`mlflow.db`, `mlruns/`), checkpoints (`models/`) and
-  the state bank (`cache/`) are gitignored; `EXPERIMENTS.md` is the durable
+  are gitignored; `EXPERIMENTS.md` is the durable
   record.
 
 ## Rules
