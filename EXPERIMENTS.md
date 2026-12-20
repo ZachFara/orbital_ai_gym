@@ -479,3 +479,20 @@ Control: the same v1 policy on coast starts that keep the expert's own site (kno
 - Command (`runs/launch-v3.sh`): `python scripts/train_moon_rl.py --task mars --name mars-ppo-v3 --steps 25000000 --envs 8 --bc-coef 0.05 --std-floor 0.05 --threshold 0.5 --coast-random-from 0.7 --coast-random-ramp 0.25 --eval-every 1000000 --eval-episodes 48`
 
 Outcome: pending.
+
+## MIT-922: SAC and TD3 on the practice ladder  (RUNNING)
+
+Four runs of `scripts/train_offpolicy.py` (2M steps, 2 envs, 256x256 nets, UTD 0.25, buffer 1M, `exp/mit-922`
+at the PR's code, durable dir `/Users/user1/Ark/Development/active/orbital_runs/mit-922`, logs in `logs/`).
+Two sequential chains, started 2026-12-20 07:46 local: moon first (`MoonLandingFromOrbit-v0`, PPO recipe and
+curriculum, no BC), then orbit (`TwoStageToOrbit-v0`, native env). Throughput ~575 steps/s (SAC), ~760 (TD3),
+so ~1 h per run; ETA all four ~10:00 local. Rows join the benchmark table when they finish.
+
+- `sac-moon-mit922` (`0f109562`), `td3-moon-mit922` (`8de8c5a1`): chain PIDs 80639 (SAC), 80640 (TD3).
+- `sac-orbit-mit922`, `td3-orbit-mit922`: start when the moon run of the same chain ends.
+
+Hypothesis (moon): replay plus a tanh-bounded action may escape the engine-off trap that PPO needed BC and a std
+floor for; expect to trail the reference PPO (16/16) and the autopilot (81%). Hypothesis (orbit): the late sparse
+duration reward over 4000-step episodes makes the off-policy learners less reliable than the scripted pilot (100%).
+
+Outcome: pending.

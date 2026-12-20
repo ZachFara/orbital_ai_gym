@@ -1,5 +1,5 @@
 """Reproduce the benchmark table: every registered env under the random
-policy, the scripted autopilot and (where a model is given) a trained PPO.
+policy, the scripted autopilot and (where a model is given) a trained PPO, SAC or TD3.
 
     python scripts/benchmark.py                                   # random + autopilot, all envs
     python scripts/benchmark.py --ppo orbital_gym/MoonLandingFromOrbit-v0=models/ppo-zem-v15-polish/best_100pct.zip
@@ -31,6 +31,10 @@ def main() -> None:
     ap.add_argument(
         "--ppo", action="append", default=[], metavar="ENV_ID=PATH", help="a model per env"
     )
+    for algo in ("sac", "td3"):
+        ap.add_argument(
+            f"--{algo}", action="append", default=[], metavar="ENV_ID=PATH", help="a model per env"
+        )
     ap.add_argument("--episodes", type=int, default=None, help="override the protocol's count")
     ap.add_argument(
         "--record", default=None, help="directory for a GIF of the first episode of each row"
@@ -45,6 +49,10 @@ def main() -> None:
     )
     args = ap.parse_args()
     models = dict(item.split("=", 1) for item in args.ppo)
+    for algo in ("sac", "td3"):
+        for item in getattr(args, algo):
+            env_id, path = item.split("=", 1)
+            models[f"{algo}:{env_id}"] = path
     rows: list[Row] = []
     for env_id in args.envs:
         for policy in args.policies:
