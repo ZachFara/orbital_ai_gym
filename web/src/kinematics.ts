@@ -73,3 +73,8 @@ export function impactPoint(
   const fi = Math.acos(clamp(cosFi, -1.0, 1.0));
   return [true, wrapPi(thetaR + sgn * pyMod(-fi - f0, TWO_PI) - siteAngle)];
 }
+
+/** Python's math.copysign: the sign bit of `s` (so -0.0 counts as negative). */
+export function copysign(x: number, s: number): number {
+  return s < 0 || Object.is(s, -0) ? -Math.abs(x) : Math.abs(x);
+}

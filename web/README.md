@@ -1,34 +1,77 @@
 # orbital-gym web
 
-TypeScript port of the environment (MIT-931): a library, no UI. Mirrors decision 0011:
-`Simulation` (physics, `VehicleState`, `FlightState`), `Mission` (reward, observation, info:
-`TwoStageToOrbit`, `OrbitAndReturn`), `OrbitalEnv` (the reset/step loop), plus `presets`,
-`kinematics` and `bodies` (ported for the moon/Mars missions, not yet used by these two).
+TypeScript port of the environment (MIT-931, MIT-932): a library, no UI. Mirrors decision 0011:
+`Simulation` (physics, `VehicleState`, `FlightState`), `Mission` (reward, observation, info), `OrbitalEnv`
+(the reset/step loop), plus `presets`, `kinematics`, `bodies` and `guidance`. Every registered id runs:
+
+| id | what |
+| --- | --- |
+| `TwoStageToOrbit-v0`, `OrbitAndReturn-v0` | the core (`missions.ts`) |
+| `ToMoon-v0`, `ToMoon-v1` | `moonMars.ts`: moon on rails, third-body gravity via `Simulation.extra`; v1 adds `TouchdownRules` (contact limits, 5 s engine-off hold) |
+| `ToMars-v0` | `moonMars.ts`: star and target on rails as tidal accelerations, target atmosphere, three stages |
+| `MoonLandingFromOrbit-v0/-v1`, `MarsLandingFromOrbit-v0` | `practice.ts`: landing from shipped start states with `Guidance` instruments |
 
 ```ts
-import { makeEnv } from "./src";
-const env = makeEnv("TwoStageToOrbit-v0");   // or "OrbitAndReturn-v0"; options are camelCase
+import { makeEnv, PracticeEnv, parseBank } from "./src";
+const env = makeEnv("ToMoon-v1");            // options are camelCase
 const { obs } = env.reset(0);
 const { obs: o, reward, terminated, truncated, info, state } = env.step([1, 1, 0]);
+
+// practice ids need their start-state bank (fetch it in a browser with loadBank(url))
+const bank = await parseBank(readFileSync("data/moon_v0.bin.gz"));
+const practice = new PracticeEnv("MoonLandingFromOrbit-v0", { bank, level: 1 });
+practice.reset(0);
 ```
+
+Moon/Mars missions put their extra bodies into the physics through `Simulation.extra` (the Python
+`_extra_acceleration` hook), which `hoverThrottle` sees too; landing legs act in `Mission.afterSubstep`.
 
 The pygbag spike (MIT-908) is removed; decision 0013 keeps the record.
 
 `npm ci && npm test` runs the type check and vitest. `npm run build` bundles the library.
 
+## Practice start states and the RNG
+
+- **Banks.** `data/{moon_v0,moon_v1,mars_v0}.bin.gz` are made from `orbital_gym/data/*_starts.npz` by
+  `python web/scripts/build_starts.py` (numpy only; layout in the script). Only what a reset reads is kept,
+  as float64 columns, constant columns stored once. Sizes (raw / gzip): moon_v0 1.10 MB / 316 KB, moon_v1
+  1.34 MB / 324 KB, mars_v0 4.05 MB / 1.03 MB; the npz originals are 580 KB, 589 KB, 1.85 MB. `parseBank`
+  undoes the gzip with `DecompressionStream` (browser and Node), so a host can serve the files as is.
+- **RNG.** `src/rng.ts` is numpy's `default_rng`: SeedSequence, PCG64 (BigInt), and the calls reset makes:
+  `random`, `uniform`, `integers(n)` (Lemire, 32-bit buffered) and `normal` (ziggurat; its 256-entry tables,
+  `src/ziggurat.ts`, were read out of numpy's `_generator` binary). A seed picks the same start state, site
+  and noise as in Python. `test/rng.test.ts` checks it against numpy draws (`test/gen_rng.py` makes
+  `test/rng.json`): everything is bit-exact except `normal`, which agrees to 1e-14 relative (the tail branch
+  uses `log1p`/`exp`).
+
 ## Parity with Python
 
 `test/parity.test.ts` replays the `uniform` and `climb` trajectories of
-`../tests/golden/<id>.json` and compares obs, reward, terminated and truncated per step.
+`../tests/golden/<id>.json` for all nine ids and compares obs, reward, terminated and truncated per step.
 
 - **Actions.** The goldens do not store actions (they come from `numpy.random.default_rng(0)`),
-  and PCG64 is not reimplemented here. `test/actions.json` holds them, made by
+  and the test does not reimplement that call. `test/actions.json` holds them, made by
   `test/gen_actions.py` (numpy only); regenerate only if `tests/parity.py` changes its sequence.
-- **RNG.** Neither mission draws random numbers in `reset` or `step`, so `seed` is accepted and ignored.
 - **float32.** Python builds obs as float32 (and clips in float32); the TS obs is a `Float32Array`
   filled from float64 values, which rounds the same way.
-- **Tolerance.** `rtol 1e-9, atol 1e-12`, the same as `tests/parity.py`; nothing was loosened.
-  Measured on Node 26 / macOS arm64 against goldens from numpy 2.5.5, 4 trajectories, 928 steps:
-  max abs error 3.3e-13 (a reward), max rel error 6.8e-11 (for |value| > 1e-6). The drift comes
-  from `Math.hypot`/`sin`/`cos`/`exp` differing from libm in the last bits. Override with
-  `PARITY_RTOL` / `PARITY_ATOL` to probe.
+- **Tolerance.** Strict (`rtol 1e-9, atol 1e-12`, as `tests/parity.py`) for the six mission ids. Measured on
+  Node 26 / macOS arm64 against goldens from numpy 2.5.5 (the golden platform), max error per id:
+
+  | id | steps | max abs | max rel (abs(want) > 1e-6) | tolerance used |
+  | --- | --- | --- | --- | --- |
+  | TwoStageToOrbit-v0, OrbitAndReturn-v0 | 241 each | 3.3e-13 | 6.9e-11 | strict |
+  | ToMoon-v0, ToMoon-v1 | 285 each | 3.3e-13 | 6.4e-11 | strict |
+  | ToMars-v0 | 518 | 3.3e-13 | 7.7e-11 | strict |
+  | MoonLandingFromOrbit-v0, -v1 | 605 each | 2.2e-8 | 8.3e-11 | rtol 1e-9, atol 1e-7 |
+  | MarsLandingFromOrbit-v0 | 1000 | 4.6e-10 | 6.1e-9 | rtol 3e-8, atol 1e-8 |
+
+  The drift is `Math.hypot`/`sin`/`cos`/`exp` differing from libm in the last bits. The moon practice
+  ids' absolute error is one guidance channel, `vr` at the conic impact, which is `-sqrt(vimp^2 - vt^2)`
+  of two nearly equal numbers: last-bit noise in them becomes ~1e-8 (0 versus -2.2e-8 at a periapsis
+  start), while every other value stays within 1e-10 relative. The Mars practice id runs 500 steps of a
+  chaotic landing and amplifies the same noise to 6e-9 relative. Override with `PARITY_RTOL` /
+  `PARITY_ATOL` to probe.
+- **Not covered.** The goldens' `autopilot` rows need the benchmark's scripted pilots, which are not ported.
+  The goldens only reach orbit in `TwoStageToOrbit`/`OrbitAndReturn`; the moon and Mars physics beyond the
+  parking orbit (SOI switch, tidal terms, the descent) is covered through the practice ids, whose starts are
+  already there.

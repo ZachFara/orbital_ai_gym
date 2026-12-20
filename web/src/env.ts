@@ -1,8 +1,9 @@
 /** OrbitalEnv: the Gym-style reset/step loop over a Simulation and a Mission (port of TwoStageToOrbitEnv.step). */
 
 import { wrapPi } from "./kinematics";
-import { Mission, OrbitAndReturn, TwoStageToOrbit, type Info, type MissionOptions } from "./missions";
-import { PLANETS, ROCKETS, type Planet, type Rocket } from "./presets";
+import { Mission, OrbitAndReturn, TwoStageToOrbit, type Info, type MissionOptions, type ResetOptions } from "./missions";
+import { TouchdownRules, ToMars, ToMoon, type LandingOptions } from "./moonMars";
+import { MOONS, PLANETS, ROCKETS, SYSTEMS, type Moon, type Planet, type Rocket, type StarSystem } from "./presets";
 import { Simulation, type FlightState, type VehicleState } from "./simulation";
 
 /** Hover control: throttle = hover * exp(a0 * HOVER_K). */
@@ -32,6 +33,24 @@ export interface EnvOptions {
   landBonus?: number;
   landDecay?: number;
   padRadius?: number;
+  // ToMoon / ToMars (orbitFraction, holdReward... also apply to both; defaults: moon 0.5, Mars 0.25)
+  moon?: string | Moon;
+  system?: string | StarSystem;
+  /** ToMoon-v1: landing legs (contact limits and the engine-off hold); null is v0. */
+  touchdown?: TouchdownRules | null;
+  targetPhase0?: number;
+  holdReward?: number;
+  transferReward?: number;
+  siteBonus?: number;
+  siteRadius?: number;
+  landingSpeed?: number;
+}
+
+/** What every env (missions and practice ids) offers. */
+export interface Env {
+  readonly actionSize: number;
+  reset(seed?: number, options?: ResetOptions): { obs: Float32Array; info: Info; state: EnvState };
+  step(action: ArrayLike<number>): StepResult;
 }
 
 export interface EnvState {
@@ -48,7 +67,7 @@ export interface StepResult {
   state: EnvState;
 }
 
-export class OrbitalEnv {
+export class OrbitalEnv implements Env {
   readonly sim: Simulation;
   readonly mission: Mission;
   readonly planet: Planet;
@@ -64,17 +83,24 @@ export class OrbitalEnv {
 
   constructor(id: string, options: EnvOptions = {}) {
     const isReturn = id === "OrbitAndReturn-v0";
-    if (!isReturn && id !== "TwoStageToOrbit-v0") throw new Error(`unknown env id: ${id}`);
+    const isMoon = id === "ToMoon-v0" || id === "ToMoon-v1";
+    const isMars = id === "ToMars-v0";
+    if (!isReturn && !isMoon && !isMars && id !== "TwoStageToOrbit-v0") throw new Error(`unknown env id: ${id}`);
     const planet = options.planet ?? "easy";
     this.planet = typeof planet === "string" ? PLANETS[planet] : planet;
-    const rocket = options.rocket ?? (ROCKETS[this.planet.name] ?? ROCKETS.easy);
+    const defaultRocket = isMars
+      ? ROCKETS.mars
+      : isMoon && this.planet.name === "easy"
+        ? ROCKETS.moon // the ~10 km/s preset: the mission's real budget
+        : (ROCKETS[this.planet.name] ?? ROCKETS.easy);
+    const rocket = options.rocket ?? defaultRocket;
     this.rocket = typeof rocket === "string" ? ROCKETS[rocket] : rocket;
 
     const o = (this.opts = {
       autoStage: options.autoStage ?? true,
       stepDuration: options.stepDuration ?? 1.0,
       physicsDt: options.physicsDt ?? 0.1,
-      maxEpisodeSteps: options.maxEpisodeSteps ?? (isReturn ? 5000 : 4000),
+      maxEpisodeSteps: options.maxEpisodeSteps ?? (isMars ? 18_000 : isMoon ? 7000 : isReturn ? 5000 : 4000),
       turnPenalty: options.turnPenalty ?? 0.01,
       crashPenalty: options.crashPenalty ?? 100.0,
       attitudeControl: options.attitudeControl ?? true,
@@ -95,25 +121,46 @@ export class OrbitalEnv {
       orbitRate: options.orbitRate ?? 1.0,
       orbitEccScale: options.orbitEccScale ?? 0.25,
       crashPenalty: o.crashPenalty,
-      terminateOnOrbit: isReturn ? false : (options.terminateOnOrbit ?? false),
+      terminateOnOrbit: isReturn || isMoon || isMars ? false : (options.terminateOnOrbit ?? false),
       stepDuration: o.stepDuration,
     };
-    this.mission = isReturn
-      ? new OrbitAndReturn(this.sim, m, {
-          orbitFraction: options.orbitFraction ?? 0.5,
-          orbitReward: options.orbitReward ?? 100.0,
-          descentReward: options.descentReward ?? 100.0,
-          landBonus: options.landBonus ?? 300.0,
-          landDecay: options.landDecay ?? 10_000.0,
-          padRadius: options.padRadius ?? 500.0,
-        })
-      : new TwoStageToOrbit(this.sim, m);
+    const landing: LandingOptions = {
+      orbitFraction: options.orbitFraction ?? (isMars ? 0.25 : 0.5),
+      holdReward: options.holdReward ?? 100.0,
+      transferReward: options.transferReward ?? 400.0,
+      siteBonus: options.siteBonus ?? 500.0,
+      landBonus: options.landBonus ?? 250.0,
+      siteRadius: options.siteRadius ?? (isMars ? 20_000.0 : 8_000.0),
+      landingSpeed: options.landingSpeed ?? 25.0,
+    };
+    if (isMoon) {
+      const moon = options.moon ?? MOONS[this.planet.name] ?? MOONS.easy;
+      const touchdown = options.touchdown === undefined ? (id === "ToMoon-v1" ? new TouchdownRules() : null) : options.touchdown;
+      this.mission = new ToMoon(this.sim, m, landing, typeof moon === "string" ? MOONS[moon] : moon, touchdown);
+    } else if (isMars) {
+      const system = options.system ?? "easy";
+      this.mission = new ToMars(this.sim, m, landing, {
+        system: typeof system === "string" ? SYSTEMS[system] : system,
+        targetPhase0: options.targetPhase0,
+      });
+    } else if (isReturn) {
+      this.mission = new OrbitAndReturn(this.sim, m, {
+        orbitFraction: options.orbitFraction ?? 0.5,
+        orbitReward: options.orbitReward ?? 100.0,
+        descentReward: options.descentReward ?? 100.0,
+        landBonus: options.landBonus ?? 300.0,
+        landDecay: options.landDecay ?? 10_000.0,
+        padRadius: options.padRadius ?? 500.0,
+      });
+    } else {
+      this.mission = new TwoStageToOrbit(this.sim, m);
+    }
   }
 
-  /** The planet-centred physics is deterministic: neither mission draws random numbers, so `seed` has no effect. */
-  reset(_seed?: number): { obs: Float32Array; info: Info; state: EnvState } {
+  /** The physics is deterministic and the missions draw no random numbers, so `seed` has no effect (the practice envs use it). */
+  reset(_seed?: number, options?: ResetOptions): { obs: Float32Array; info: Info; state: EnvState } {
     this.sim.reset();
-    this.mission.reset();
+    this.mission.reset(options);
     return { obs: this.mission.obs(), info: this.mission.info(), state: this.state() };
   }
 
@@ -157,6 +204,7 @@ export class OrbitalEnv {
         turnRate = Math.max(-maxRate, Math.min(maxRate, err / opts.physicsDt));
       }
       sim.substep(throttle, turnRate);
+      mission.afterSubstep();
       if (sim.altitude() > this.planet.spaceAltitude) spaceTime += opts.physicsDt;
       if (sim.flight.terminal !== null) break;
     }
