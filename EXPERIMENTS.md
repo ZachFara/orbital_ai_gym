@@ -470,12 +470,24 @@ Control: the same v1 policy on coast starts that keep the expert's own site (kno
 
 **Fix (this PR):** `LandingFromOrbit(coast_random_from, coast_random_ramp)` (and `TrainConfig`, `--coast-random-from/-ramp`): below `from` a coast start keeps the expert's site (window = ttl + slack, burn a known number of steps away); the share with a re-randomised site ramps 0 -> 1 from `from` to `from + ramp`. Default 0 = always re-randomised, the old behaviour and RNG stream, so goldens, the reference rows and the TS port (`web/src/practice.ts`) are untouched (the knob is training-only; not ported). Test: `tests/test_landing.py::test_coast_starts_keep_the_expert_site_below_coast_random_from`.
 
-## mars-ppo-v3  (`2f91145c`, RUNNING)
+## mars-ppo-v3  (`2f91145c`, finished)
 
 **Hypothesis:** with coast starts expert-consistent through level 0.70 and the random-site share ramped in over 0.70-0.95, the policy learns the burn timing on starts where it can be learned before it has to find the burn window itself, and the level passes 0.65. Everything else as v2 (fixed expert, BC 0.05, std floor 0.05, threshold 0.5).
 
 - Started 2026-12-20 04:25 local; PID 49942 (own session), ETA ~06:35 local (v2 ran ~200k steps/min with 8 envs).
 - Durable run directory `/Users/user1/Ark/Development/active/orbital_runs/mit-993` (branch `exp/mit-993-mars-curriculum`, never merged; commit `778a998` = PR commit `997858f`); log `runs/mars-ppo-v3.log`, checkpoints `models/mars-ppo-v3/`; MLflow run `2f91145c1d06413293700ff1e6fea946` (`ORBITAL_MLFLOW_DIR=/Users/user1/Ark/Development/active/orbital_ai_gym`). A 300k smoke (`mars-ppo-v3-smoke`) ran clean first.
 - Command (`runs/launch-v3.sh`): `python scripts/train_moon_rl.py --task mars --name mars-ppo-v3 --steps 25000000 --envs 8 --bc-coef 0.05 --std-floor 0.05 --threshold 0.5 --coast-random-from 0.7 --coast-random-ramp 0.25 --eval-every 1000000 --eval-episodes 48`
+
+**Outcome (25M steps, finished):** the stall moved from 0.65 to 0.75, it did not go away. The curriculum passed 0.65 at 2.4M steps (v1/v2 never did), reached 0.70 at 3.3M and 0.75 at 4.0M, and stayed at 0.75 for the remaining 21M steps. 48-site evals every 1M, on-site: 21%, 2, 4, 8, 2, 2, 4, 2, 2, 0, 0, 2, 0, 0, 4, 2, 2, 0, 0, 2, 0, 4, 2, 6, 2% (0-8% from 2M on). Last eval (25M): on-site 2.1%, crash 44%, median miss 348 km (the 23M/24M evals crashed 75%/67%); the trainer's final summary line (a different 32-site set) 3%, crash 38%, miss 372 km. So with the site known to the expert's timing (levels < 0.70) the policy learns the descent, but as soon as coast starts re-randomise the site it cannot time its deorbit burn: nothing in the observation says when the burn window for that site opens (MIT-993 stall analysis).
+
+## mars-ppo-v4  (RUNNING)
+
+**Hypothesis:** v3's remaining failure is burn timing on coast starts with a random site. Give the policy the quantity the expert times its burn by: `GuidanceChannels(phase_pilot=MarsAutopilot)` (`--phase-obs`, MIT-996; a wrapper aid per decision 0012, the env observation, goldens, replays and the TS port are unchanged) appends 4 channels read from the pilot's own trigger (`MoonAutopilot.deorbit_phase_error`, no duplicated geometry): `err/pi` (the site's lead over the craft minus `DEORBIT_LEAD`, wrapped; the pilot burns while -0.20 < err <= 0, so 0 is the burn point), time until the window opens / 3600 s (0 inside it, capped at 2; estimated from the mean motion, a few percent of an orbit off), `passed` (err <= -0.20: the window is gone, wait one more orbit) and `coasting` (1 while in the parking orbit, 0 once burning or descending, where the other three are 0). Observation 52 -> 56 dims, so a fresh start (no v3 warm start). Everything else as v3.
+
+**Check before training** (48 bank coast starts, level 1.0, random site, expert pilot started in `moon_orbit`; table in the MIT-996 PR): the pilot burned in all 48; the channel's `err` at the burn step was within 0.01 rad of 0 in 46 (the other two began inside the window, err -0.15 and -0.18, i.e. the pilot fires at once) and the burn step always satisfied -0.20 < err <= 0. The time-to-window estimate is a rough companion (median +93 s, up to 640 s off for a ~3,300 s orbit).
+
+- Started 2026-12-20 07:55 local; PID 3407 (own session); the CPU is shared with the MIT-922 job, so the ETA is 2-5.5 h (v3 ran ~200k steps/min, the 300k smoke ~75k/min), i.e. ~10:00-13:30 local.
+- Durable run directory `/Users/user1/Ark/Development/active/orbital_runs/mit-996` (branch `exp/mit-996`, never merged; the feature commit cherry-picked from the PR); log `runs/mars-ppo-v4.log`, checkpoints `models/mars-ppo-v4/`; MLflow run `2eecb4fbe03c4bd48b8728d345d0bfe0` (`ORBITAL_MLFLOW_DIR=/Users/user1/Ark/Development/active/orbital_ai_gym`). A 300k smoke (`mars-ppo-v4-smoke`, `6b109695`) ran clean first. Evaluating a v4 checkpoint needs `--phase-obs` too.
+- Command (`runs/launch-v4.sh`): `python scripts/train_moon_rl.py --task mars --name mars-ppo-v4 --steps 25000000 --envs 8 --bc-coef 0.05 --std-floor 0.05 --threshold 0.5 --coast-random-from 0.7 --coast-random-ramp 0.25 --phase-obs --eval-every 1000000 --eval-episodes 48`
 
 Outcome: pending.
