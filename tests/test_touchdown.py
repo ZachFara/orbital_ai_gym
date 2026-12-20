@@ -116,7 +116,7 @@ def test_v0_is_untouched_and_the_ids_are_registered() -> None:
     _, info = v1.reset()
     assert info["contact"] is False and info["hold_progress"] == 0.0
     practice: Any = gym.make("MoonLandingFromOrbit-v1").unwrapped
-    assert practice.observation_space.shape[0] == 32 + 1 + 8
+    assert practice.observation_space.shape[0] == 32 + 1
     practice.close()
 
 

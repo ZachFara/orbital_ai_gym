@@ -99,7 +99,7 @@ def ppo_reference() -> dict[str, Any]:
     sites = np.degrees(np.linspace(-math.pi, math.pi, PPO_SITES, endpoint=False))
     flights = []
     for s in sites:
-        r = fly(model, float(s), True, "exp")
+        r = fly(model, float(s))
         flights.append(
             {
                 "site_deg": float(s),

@@ -97,6 +97,11 @@ Rules the import checker enforces:
 
 All of these are enforced by import-linter contracts in `pyproject.toml`.
 
+Surface relief (`terrain.py`, the same maths as `web/src/render/terrain.ts`) is
+seeded per body and **visual only**: the physics surface stays a sphere, and
+the relief is kept small (25-140 m) and flat at the pad and landing site so it
+cannot mislead a landing.
+
 ## Core objects (current; see the target above)
 
 - **Presets** (`Planet`, `Moon`, `Star`, `OrbitingBody`, `StarSystem`,

@@ -96,7 +96,7 @@ class OrbitalEnv(gym.Env[np.ndarray[Any, Any], np.ndarray[Any, Any]]):
         v = self.sim.vehicle
         self.trail = [(v.x, v.y)]
         self.refresh_state()
-        return self._obs(), self._info()
+        return self.observation(), self.info()
 
     def _decode(self, a: np.ndarray[Any, Any]) -> tuple[float, float | None, float, bool]:
         """Action -> (throttle, attitude set-point, turn command, stage?)."""
@@ -150,7 +150,7 @@ class OrbitalEnv(gym.Env[np.ndarray[Any, Any], np.ndarray[Any, Any]]):
         self.refresh_state()
         if self.render_mode == "human":
             self.render()
-        return self._obs(), float(reward), terminated, truncated, self._info()
+        return self.observation(), float(reward), terminated, truncated, self.info()
 
     def refresh_state(self) -> None:
         """Rebuild `state`. Called after reset, step and anything that moves the
@@ -159,10 +159,10 @@ class OrbitalEnv(gym.Env[np.ndarray[Any, Any], np.ndarray[Any, Any]]):
             site_angle=self.mission.site_angle, termination=self.termination
         )
 
-    def _obs(self) -> np.ndarray[Any, Any]:
+    def observation(self) -> np.ndarray[Any, Any]:
         return self.mission.observation(self.sim)
 
-    def _info(self) -> dict[str, Any]:
+    def info(self) -> dict[str, Any]:
         info = self.mission.info(self.sim)
         info["episode_return"] = self.episode_return
         info["termination"] = self.termination
@@ -182,7 +182,7 @@ class OrbitalEnv(gym.Env[np.ndarray[Any, Any], np.ndarray[Any, Any]]):
             from .rendering import Renderer
 
             self._renderer = Renderer(self.sim, self.render_mode, self.metadata["render_fps"])
-        return self._renderer.draw(self.state, self._info(), self.trail)
+        return self._renderer.draw(self.state, self.info(), self.trail)
 
     def close(self) -> None:
         if self._renderer is not None:

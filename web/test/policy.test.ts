@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { PracticeEnv, parseBank, parsePolicy } from "../src";
+import { PracticeEnv, parseBank, parsePolicy, referenceRecipe } from "../src";
 
 const file = (p: string) => readFileSync(new URL(p, import.meta.url));
 
@@ -27,7 +27,7 @@ describe.each([
     const p = await policy;
     const bank = await parseBank(file(`../data/${bankName}.bin.gz`));
     for (const want of fx.outcomes) {
-      const env = new PracticeEnv(fx.envId, { bank, nominal: true });
+      const env = referenceRecipe(new PracticeEnv(fx.envId, { bank, nominal: true }));
       let { obs } = env.reset(want.seed);
       let r;
       let n = 0;

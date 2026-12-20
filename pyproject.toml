@@ -68,9 +68,6 @@ mccabe.max-complexity = 12
 # SLF001 (decision 0011 section 8): the renderer and pilots read env.state, never env._x.
 # tests may inspect the unit they test; the rest are temporary and each is removed by its ticket
 "tests/**" = ["SLF001"]
-"orbital_gym/rl/landing.py" = ["SLF001"]  # MIT-899
-"orbital_gym/rl/trainer.py" = ["SLF001"]  # MIT-899
-"scripts/fly_moon_policy.py" = ["SLF001"]  # MIT-899
 
 [tool.mypy]
 python_version = "3.10"
@@ -156,3 +153,9 @@ name = "tests and tools are leaves"
 type = "forbidden"
 source_modules = ["orbital_gym", "scripts"]
 forbidden_modules = ["tests", "tools"]
+
+[[tool.importlinter.contracts]]
+name = "the training aids (rl.wrappers) sit above the env: the env side never imports them"
+type = "forbidden"
+source_modules = ["orbital_gym.env", "orbital_gym.registry", "orbital_gym.missions", "orbital_gym.simulation", "orbital_gym.rendering", "orbital_gym.guidance"]
+forbidden_modules = ["orbital_gym.rl.wrappers"]

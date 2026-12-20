@@ -22,6 +22,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
+import gymnasium as gym
 import mlflow
 import numpy as np
 import torch as th
@@ -37,15 +38,15 @@ from stable_baselines3.common.vec_env import (
 )
 from torch.nn import functional as F
 
-from .landing import (
-    LANDING_ENVS,
+from ..guidance import Guidance
+from .landing import LANDING_ENVS, LandingEnv, StateBank, load_bank
+from .wrappers import (
     REFERENCE_GAMMA,
     REFERENCE_REWARD,
-    LandingEnv,
     RewardConfig,
-    StateBank,
-    load_bank,
-    restore,
+    current_obs,
+    practice_env,
+    reference_recipe,
 )
 
 Metrics = dict[str, float]
@@ -241,64 +242,60 @@ class BoundedPPO(PPO):
 
 def make_env(
     cfg: TrainConfig, seed: int, level: float | None = None, **overrides: Any
-) -> Callable[[], LandingEnv]:
-    """A factory for one training env (SubprocVecEnv needs a picklable thunk)."""
+) -> Callable[[], gym.Env[Any, Any]]:
+    """A factory for one training env (SubprocVecEnv needs a picklable thunk):
+    the practice task under the recipe's wrappers."""
     kwargs: dict[str, Any] = dict(
         level=cfg.level0 if level is None else level,
-        reward=cfg.reward,
-        gamma=cfg.gamma,
         window=cfg.window or None,
         state_noise=cfg.state_noise,
         site_noise=cfg.site_noise,
         seed=seed,
-        throttle_map=cfg.throttle_map,
         window_slack=cfg.window_slack,
         cap_mult=cfg.cap_mult,
-        extra_obs=cfg.extra_obs,
         site_sigma_max=cfg.site_sigma_max,
     )
     kwargs.update(overrides)
 
-    def _thunk() -> LandingEnv:
-        return LANDING_ENVS[cfg.task](None, **kwargs)
+    def _thunk() -> gym.Env[Any, Any]:
+        return recipe(LANDING_ENVS[cfg.task](None, **kwargs), cfg)
 
     return _thunk
 
 
-def nominal_env(cfg: TrainConfig, render_mode: str | None = None, seed: int = 12345) -> LandingEnv:
+def recipe(env: LandingEnv, cfg: TrainConfig) -> gym.Env[Any, Any]:
+    """`reference_recipe` with the run's research knobs."""
+    return reference_recipe(
+        env, reward=cfg.reward, throttle_map=cfg.throttle_map, extra_obs=cfg.extra_obs
+    )
+
+
+def nominal_env(
+    cfg: TrainConfig, render_mode: str | None = None, seed: int = 12345
+) -> gym.Env[Any, Any]:
     """The evaluation env: every episode starts at parking-orbit entry."""
-    return LANDING_ENVS[cfg.task](
-        None,
-        nominal=True,
-        reward=cfg.reward,
-        gamma=cfg.gamma,
-        window=cfg.window or None,
-        state_noise=0.0,
-        seed=seed,
-        throttle_map=cfg.throttle_map,
-        extra_obs=cfg.extra_obs,
-        render_mode=render_mode,
+    return recipe(
+        LANDING_ENVS[cfg.task](
+            None,
+            nominal=True,
+            window=cfg.window or None,
+            state_noise=0.0,
+            seed=seed,
+            render_mode=render_mode,
+        ),
+        cfg,
     )
 
 
 # --- evaluation -------------------------------------------------------------------------
 
 
-Step = tuple[np.ndarray, float, bool, bool, dict[str, Any]]
-
-
-def step_env(env: LandingEnv, action: np.ndarray) -> Step:
-    """`LandingEnv.step` with its (legacy, untyped) signature pinned."""
-    out: Step = env.step(action)  # type: ignore[no-untyped-call]
-    return out
-
-
-def fly_episode(model: Any, env: LandingEnv, site: float) -> dict[str, Any]:
+def fly_episode(model: Any, env: gym.Env[Any, Any], site: float) -> dict[str, Any]:
     obs, info = env.reset(options={"site_angle": float(site)})
     done = False
     while not done:
         action, _ = model.predict(obs, deterministic=True)
-        obs, _, terminated, truncated, info = step_env(env, action)
+        obs, _, terminated, truncated, info = env.step(action)
         done = terminated or truncated
     return dict(info)
 
@@ -320,7 +317,7 @@ def summarize(rows: list[dict[str, Any]], prefix_return: float) -> Metrics:
     }
 
 
-def evaluate(model: Any, env: LandingEnv, episodes: int, verbose: bool = True) -> Metrics:
+def evaluate(model: Any, env: gym.Env[Any, Any], episodes: int, verbose: bool = True) -> Metrics:
     """Deterministic rollouts from parking-orbit entry over an even site grid."""
     sites = np.linspace(-math.pi, math.pi, episodes, endpoint=False)
     rows = [fly_episode(model, env, float(s)) for s in sites]
@@ -331,7 +328,7 @@ def evaluate(model: Any, env: LandingEnv, episodes: int, verbose: bool = True) -
                 f"rel {r['rel_speed']:6.1f} m/s  miss {r['miss_km']:6.1f} km  "
                 f"dv {r['dv_spent']:5.0f}  native {r['native_return']:6.0f}"
             )
-    out = summarize(rows, env.bank.prefix_return)
+    out = summarize(rows, practice_env(env).bank.prefix_return)
     if verbose:
         print(
             f"  -> on-site {out['on_site']:.0%}  soft {out['soft']:.0%}  "
@@ -382,7 +379,7 @@ class Curriculum(BaseCallback):
     rollout of env steps.
     """
 
-    def __init__(self, cfg: TrainConfig, probe_env: LandingEnv | None, window: int = 200):
+    def __init__(self, cfg: TrainConfig, probe_env: gym.Env[Any, Any] | None, window: int = 200):
         super().__init__()
         self.cfg = cfg
         self.level = cfg.level0
@@ -406,7 +403,7 @@ class Curriculum(BaseCallback):
             return
         self.training_env.env_method("set_rule_slack", self.rule_slack)
         if self.probe_env is not None:
-            self.probe_env.set_rule_slack(self.rule_slack)
+            practice_env(self.probe_env).set_rule_slack(self.rule_slack)
 
     def _on_step(self) -> bool:
         for info in self.locals["infos"]:
@@ -419,7 +416,7 @@ class Curriculum(BaseCallback):
 
     def _probe(self) -> float:
         assert self.probe_env is not None
-        self.probe_env.set_level(self.level)
+        practice_env(self.probe_env).set_level(self.level)
         hits = 0
         for _ in range(self.cfg.probe_episodes):
             obs, _ = self.probe_env.reset()
@@ -427,7 +424,7 @@ class Curriculum(BaseCallback):
             info: dict[str, Any] = {}
             while not done:
                 action, _ = self.model.predict(obs, deterministic=True)
-                obs, _, terminated, truncated, info = step_env(self.probe_env, action)
+                obs, _, terminated, truncated, info = self.probe_env.step(action)
                 done = terminated or truncated
             hits += int(info["on_site"])
         return hits / self.cfg.probe_episodes
@@ -541,16 +538,12 @@ class PeriodicEval(BaseCallback):
 def bc_dataset(bank: StateBank, cfg: TrainConfig) -> tuple[np.ndarray, np.ndarray]:
     """(obs, action) pairs for every bank state, in the task's spaces."""
     env = make_env(cfg, seed=0, level=1.0, state_noise=0.0)()
+    to_frame = env.get_wrapper_attr("expert_action")
     obs, act = [], []
     for e in bank.entries:
-        restore(env.env, e.snap)
-        env.env.mission.site_angle = e.site
-        env.env.refresh_state()
-        env.start_ttl = e.ttl
-        env._t = 0
-        env._cap = min(env.window, e.ttl + cfg.window_slack)
-        obs.append(env._obs())
-        act.append(env.expert_action(e))
+        practice_env(env).load_entry(e)
+        obs.append(current_obs(env))
+        act.append(to_frame(e))
     return np.stack(obs), np.stack(act)
 
 
@@ -614,7 +607,7 @@ def widened_model(cfg: TrainConfig, algo: type[PPO], ckpt: PPO, vec: VecEnv) -> 
     old_shape, new_shape = ckpt.observation_space.shape, vec.observation_space.shape
     assert old_shape is not None and new_shape is not None
     old_n, new_n = int(old_shape[0]), int(new_shape[0])
-    tail = 1 + (LandingEnv.N_EXTRA if cfg.extra_obs else 0)
+    tail = 1 + (Guidance.N_CHANNELS if cfg.extra_obs else 0)
     params = widen_policy_params(ckpt.get_parameters()["policy"], old_n - tail, new_n - old_n)
     model = fresh_model(cfg, algo, vec)
     loaded: dict[str, Any] = {"policy": params}

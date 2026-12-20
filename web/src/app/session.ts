@@ -4,6 +4,7 @@ import { makeEnv, type Env, type OrbitalEnv } from "../env";
 import type { Info } from "../missions";
 import { PRACTICE_TASKS, PracticeEnv, parseBank } from "../practice";
 import { parsePolicy, type Policy } from "../policy";
+import { referenceRecipe } from "../recipe";
 import type { VehicleState } from "../simulation";
 import { interpolate } from "../render/source";
 import { byId } from "./catalog";
@@ -93,8 +94,10 @@ export class Session {
     let siteOpt: { siteAngle: number } | undefined = this.cfg.site === undefined ? undefined : { siteAngle: this.cfg.site };
     if (this.practice) {
       const bank = await parseBank(await fetchBytes(find(data, `${m.practice!.bank}.bin.gz`), "start states"));
-      this.env = new PracticeEnv(id, { bank, nominal: true });
-      this.inner = (this.env as PracticeEnv).inner;
+      // the reference recipe: the body-frame actions of the keys and the policy, and the observations it was trained on
+      const practice = new PracticeEnv(id, { bank, nominal: true });
+      this.env = referenceRecipe(practice);
+      this.inner = practice.inner;
       siteOpt = undefined; // a practice site comes from the seed
       if (mode === "ai") {
         if (!m.practice!.policy) throw new Error("no trained AI for this mission yet");

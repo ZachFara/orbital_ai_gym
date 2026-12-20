@@ -1,5 +1,7 @@
 # 0008 Practice ids freeze the reference recipe
 
+**Superseded by decision 0012** (the aids become wrappers; the ids are native).
+
 ## Context
 
 The learned moon landing was trained on `MoonLandingEnv`, a wrapper with

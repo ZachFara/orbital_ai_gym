@@ -122,6 +122,12 @@ tests for new behaviour, PR merged, this file updated.
   miss 2.6 km.
   Entries in `EXPERIMENTS.md`. Depends on C1, A6.
 
+- [x] **MIT-899 Training aids become optional wrappers.** Decision 0012
+  (supersedes 0008): practice ids are the native task, the shaped reward,
+  guidance channels and lander action frame are `orbital_gym/rl/wrappers.py`,
+  `reference_recipe(env)` reproduces v15 (same eval-8 returns), the benchmark
+  scores natively, practice goldens and the TS port regenerated.
+
 ### D onward: tracked in Cairn
 
 The plan now lives in Cairn, project "Orbital AI Gym": milestones M1 Cleanup,

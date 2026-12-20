@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { PracticeEnv, TouchdownRules, conicImpact, makeEnv, parseBank } from "../src";
+import { PracticeEnv, TouchdownRules, conicImpact, makeEnv, parseBank, referenceRecipe } from "../src";
 
 const bank = (name: string) => parseBank(readFileSync(new URL(`../data/${name}.bin.gz`, import.meta.url)));
 
@@ -22,7 +22,7 @@ describe("PracticeEnv", () => {
     const other = env.reset(4).obs;
     expect(Array.from(same)).toEqual(Array.from(a));
     expect(Array.from(other)).not.toEqual(Array.from(a));
-    expect(a.length).toBe(39);
+    expect(a.length).toBe(31); // 30 mission channels + the window left
   });
 
   it("level 0 starts in the last metres and nominal at orbit entry; episodes end", async () => {
@@ -35,6 +35,22 @@ describe("PracticeEnv", () => {
     for (let i = 0; i < 3000 && !r.terminated && !r.truncated; i++) r = nom.step([-1, 0, 0]); // engine off: it falls
     expect(r.terminated || r.truncated).toBe(true);
     expect(r.info.success).toBe(false);
+  });
+});
+
+describe("referenceRecipe", () => {
+  it("adds the eight guidance channels and shapes the reward; the native one goes to info", async () => {
+    const b = await bank("moon_v0");
+    const native = new PracticeEnv("MoonLandingFromOrbit-v0", { bank: b, nominal: true });
+    const aided = referenceRecipe(new PracticeEnv("MoonLandingFromOrbit-v0", { bank: b, nominal: true }));
+    const o = native.reset(3).obs;
+    const oa = aided.reset(3).obs;
+    expect(oa.length).toBe(o.length + 8);
+    expect(Array.from(oa.subarray(0, o.length))).toEqual(Array.from(o));
+    const rn = native.step([0.2, 0.3, -0.4]);
+    const ra = aided.step([0.2, 0.3, -0.4]);
+    expect(ra.info.nativeReward).toBe(rn.reward);
+    expect(ra.reward).not.toBe(rn.reward);
   });
 });
 

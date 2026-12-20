@@ -32,14 +32,20 @@ from typing import Any, ClassVar
 
 import numpy as np
 
+from .guidance import Guidance
+from .kinematics import impact_point, wrap_pi
 from .simulation import Simulation
+from .terrain import relief_amplitude, ridge_height, seed_of
 from .vehicle_art import build_vehicle, draw_stage, plume
 
 W, H = 960, 720
 MIN_ROCKET_PX = 22.0  # the stack is never drawn shorter than this; the ship marker rings it
 ZOOM_STEP = 1.25  # per key press, wheel notch or button click (manual camera)
-SPAN_MIN = 100.0  # manual view half-width floor, m (a 200 m wide view)
-LADDER_BASE, LADDER_RATIO = 120.0, 2.0  # auto zoom levels (view half-width, m)
+SPAN_MIN = 30.0  # manual view half-width floor, m
+LADDER_RATIO = 2.0  # auto zoom levels: base x 2^k (view half-width, m)
+MIN_BASE = 40.0  # smallest auto half-width, m
+CLOSE_K = 5.0  # the closest auto view is this many vehicle lengths wide (each side)
+ROT_ALT = 15_000.0  # below this height over a body the view turns so local up is screen-up
 SPAN_STEP = 0.04, 0.15  # auto zoom: largest per-frame change of log(span), out and in
 LOOKAHEAD = 20.0  # s of descent the auto close-up anticipates
 GLIDE = 0.15  # per-frame share of the way F glides back to the rocket
@@ -58,11 +64,13 @@ ORBIT_PATH = (168, 156, 235)
 BODY = (232, 234, 240)
 BODY_SHADE = (176, 182, 196)
 BOOSTER = (196, 200, 210)
-MOON = (190, 196, 208)
-MOON_SHADE = (142, 150, 166)
 MOON_SITE = (255, 214, 110)
-MARS = (206, 122, 86)
-MARS_SHADE = (150, 84, 60)
+MARS_SKY = (208, 162, 130)
+# surface palettes (ground, ridge shade, rim), as in the browser viewer
+PAL_PLANET = (GROUND, GROUND_DARK, GROUND_EDGE)
+PAL_MOON = ((128, 132, 144), (98, 102, 114), (184, 190, 204))
+PAL_MARS = ((112, 62, 44), (88, 48, 36), (222, 156, 120))
+WARM = (255, 190, 80)
 SUN = (255, 214, 96)
 SUN_GLOW = (120, 96, 40)
 SYSTEM_ORBIT = (70, 80, 110)
@@ -147,12 +155,19 @@ class Renderer:
         self.stars = [
             (rng.uniform(0, W), rng.uniform(0, H), rng.choice((1, 1, 1, 2))) for _ in range(130)
         ]
-        # surface features near the pad: (arc offset m, half-width m, height m)
-        self.hills = [
-            (o, rng.uniform(250.0, 900.0), rng.uniform(40.0, 150.0))
-            for o in (rng.uniform(-30000.0, 30000.0) for _ in range(34))
-        ]
         self._art = build_vehicle(sim.rocket)
+        # the closest auto view: a few vehicle lengths, so the lander reads at touchdown
+        self._base = max(MIN_BASE, CLOSE_K * self._art.length_from(len(self._art.stages) - 1))
+        self._rot_a = 0.0  # the Auto camera's own (eased) rotation
+        self._span_first = True
+        self._rot = 0.0  # view rotation (rad): world turned counter-clockwise on screen
+        self.overlays = True  # target arrow and predicted touchdown marker (T toggles)
+        self.target_screen: tuple[float, float, bool] | None = None  # x, y, off-screen edge?
+        self.impact_screen: tuple[float, float, float] | None = None  # x, y, miss m
+        self._cut: int | None = None  # trail length at the last mission phase change
+        self._phase: Any = None
+        self._glow = 0.0  # reentry glow, 0..1
+        self._fx = pygame.Surface((W, H), pygame.SRCALPHA)  # translucent trail / glow layer
         self._span = None  # smoothed view half-width, m
         self.blend = 0.0  # smoothed rocket-view -> map-view factor
         self._fblend = 0.0  # smoothed planet-focus -> moon-focus factor
@@ -160,7 +175,7 @@ class Renderer:
         self.auto = True  # automatic camera; any manual zoom or pan turns it off
         self._gliding = False  # F pressed: easing back to the auto framing
         self._drag = False
-        self._auto_cam = self._view = (0.0, 0.0, LADDER_BASE)  # cx, cy, half-width m
+        self._auto_cam = self._view = (0.0, 0.0, MIN_BASE, 0.0)  # cx, cy, half-width m, rotation
         self.marker: tuple[float, float] | None = None  # off-screen rocket arrow, if drawn
         self._taken: list = []  # screen rects of this frame's labels and HUD panels
 
@@ -239,7 +254,8 @@ class Renderer:
             vx, vy = vx - bvx, vy - bvy
         vr = (upx * vx + upy * vy) / (math.hypot(upx, upy) or 1.0)
         alt_view = max(0.0, alt_local + LOOKAHEAD * min(vr, 0.0))
-        span_rocket = max(LADDER_BASE, 90.0 + 1.2 * alt_view)  # pad and touchdown: ~240 m wide
+        close = max(self._base, CLOSE_K * self._art.length_from(fs.stage))
+        span_rocket = close + 1.2 * alt_view  # the closest view at touchdown and on the pad
         want_f = 1.0 if body is not None else 0.0
         if self._span is None:
             self._fblend = want_f  # first frame ever: start converged
@@ -270,37 +286,49 @@ class Renderer:
 
         m = self.blend
         un = math.hypot(upx, upy) or 1.0
-        bias = 0.18 * self._span * (1.0 - m)
+        bias = (0.18 + 0.12 * max(0.0, 1.0 - alt_local / 5000.0)) * self._span * (1.0 - m)
         cx = _lerp(fs.x + upx / un * bias, fx, m)
         cy = _lerp(fs.y + upy / un * bias, fy, m)
-        return cx, cy, self._span
+        # low over a body: turn the view so its local vertical is screen-up
+        near = alt_local < ROT_ALT and self.blend < 0.5 and (body is None or body.kind != "star")
+        rot_t = math.pi / 2 - math.atan2(upy, upx) if near else 0.0
+        self._rot_a = (
+            rot_t
+            if self._span_first
+            else self._rot_a
+            + (0.05 + 0.1 * max(0.0, 1.0 - alt_local / 3000.0)) * wrap_pi(rot_t - self._rot_a)
+        )
+        self._span_first = False
+        return cx, cy, self._span, self._rot_a
 
     def _ladder(self, want: float) -> float:
         """The zoom level (half-width m) covering `want`: it widens as soon as
         `want` outgrows the current level, and narrows only once `want` has
         fallen well inside the next level down."""
-        k = max(0, math.ceil(math.log(want / LADDER_BASE, LADDER_RATIO) - 1e-9))
+        k = max(0, math.ceil(math.log(want / self._base, LADDER_RATIO) - 1e-9))
         cur = self._level
-        if cur is None or k > cur or want < LADDER_BASE * LADDER_RATIO ** (cur - 1) * 0.9:
+        if cur is None or k > cur or want < self._base * LADDER_RATIO ** (cur - 1) * 0.9:
             self._level = cur = k
-        return LADDER_BASE * LADDER_RATIO**cur
+        return self._base * LADDER_RATIO**cur
 
     def _camera(self):
         """(centre x, centre y, pixels per metre). Auto follows `_auto_camera`
         (which keeps updating under manual control, so F has somewhere to
         glide to). Manual -- human mode only -- shows the user's own centre and
         span; `F` eases it back to the automatic framing."""
-        acx, acy, aspan = self._auto_camera()
-        self._auto_cam = (acx, acy, aspan)
+        acx, acy, aspan, arot = self._auto_camera()
+        self._auto_cam = (acx, acy, aspan, arot)
         if self.mode != "human" or self.auto:
-            self._view = (acx, acy, aspan)
+            self._view = self._auto_cam
         elif self._gliding:
-            cx, cy, span = self._view
+            cx, cy, span, rot = self._view
             cx, cy = _lerp(cx, acx, GLIDE), _lerp(cy, acy, GLIDE)
             span = span * math.exp(GLIDE * math.log(aspan / span))
-            self._view = (cx, cy, span)
+            rot += GLIDE * wrap_pi(arot - rot)
+            self._view = (cx, cy, span, rot)
             if math.hypot(cx - acx, cy - acy) < 0.02 * aspan and abs(math.log(span / aspan)) < 0.02:
                 self.auto, self._gliding = True, False
+        self._rot = self._view[3]
         return self._view[0], self._view[1], (W / 2) / self._view[2]
 
     @property
@@ -326,12 +354,20 @@ class Renderer:
     def _zoom_at(self, factor: float, pos) -> None:
         """Zoom in by `factor` keeping the world point under `pos` fixed."""
         self._go_manual()
-        cx, cy, span = self._view
-        ppm = (W / 2) / span
-        wx, wy = cx + (pos[0] - W / 2) / ppm, cy - (pos[1] - H / 2) / ppm
+        *_, span, rot = self._view
+        wx, wy = self._world_at(self._view, pos)
         span = max(SPAN_MIN, min(self._span_max(), span / factor))
+        dx, dy = self._world_at((0.0, 0.0, span, rot), pos)  # offset of `pos` from the centre
+        self._view = (wx - dx, wy - dy, span, rot)
+
+    @staticmethod
+    def _world_at(view, pos):
+        """The world point under screen position `pos` for a view (cx, cy, span, rot)."""
+        cx, cy, span, rot = view
         ppm = (W / 2) / span
-        self._view = (wx - (pos[0] - W / 2) / ppm, wy + (pos[1] - H / 2) / ppm, span)
+        rx, ry = (pos[0] - W / 2) / ppm, -(pos[1] - H / 2) / ppm
+        c, s = math.cos(rot), math.sin(rot)
+        return cx + rx * c + ry * s, cy - rx * s + ry * c
 
     def focus_rocket(self) -> None:
         """Glide back to the rocket and turn Auto back on."""
@@ -363,8 +399,10 @@ class Renderer:
                 self._zoom_at(ZOOM_STEP, (W / 2, H / 2))
             elif event.key in (pg.K_MINUS, pg.K_KP_MINUS):
                 self._zoom_at(1.0 / ZOOM_STEP, (W / 2, H / 2))
-            elif event.key == pg.K_f:
+            elif event.key in (pg.K_f, pg.K_0, pg.K_KP0):
                 self.focus_rocket()
+            elif event.key == pg.K_t:
+                self.overlays = not self.overlays
             else:
                 return False
             return True
@@ -387,9 +425,12 @@ class Renderer:
             return True
         if event.type == pg.MOUSEMOTION and self._drag and (event.rel[0] or event.rel[1]):
             self._go_manual()
-            cx, cy, span = self._view
-            ppm = (W / 2) / span
-            self._view = (cx - event.rel[0] / ppm, cy + event.rel[1] / ppm, span)
+            cx, cy, span, rot = self._view
+            # the content follows the mouse: move the centre by the world offset of the drag
+            dx, dy = self._world_at(
+                (0.0, 0.0, span, rot), (W / 2 + event.rel[0], H / 2 + event.rel[1])
+            )
+            self._view = (cx - dx, cy - dy, span, rot)
             return True
         return False
 
@@ -408,32 +449,40 @@ class Renderer:
             t = self.font_big.render("MANUAL", True, THROTTLE)
             self.surf.blit(t, (14, H - 14 - t.get_height()))
 
-    def _draw_marker(self, cam):
-        """An arrow at the screen edge pointing at the rocket when it is out of view."""
-        self.marker = None
-        fs = self.state
-        x, y = self._to_screen(fs.x, fs.y, cam)
-        if 0 <= x <= W and 0 <= y <= H:
-            return
+    def _edge_arrow(self, x, y, color, text, inset=24, outside=None):
+        """An arrow at the screen edge pointing at the screen position (x, y)
+        when it lies outside the inset screen, with `text` beside it; returns
+        the arrow's position, or None when (x, y) is on screen."""
+        o = inset if outside is None else outside
+        if o <= x <= W - o and o <= y <= H - o:
+            return None
         dx, dy = x - W / 2, y - H / 2
-        t = min((W / 2 - 24) / max(abs(dx), 1e-9), (H / 2 - 24) / max(abs(dy), 1e-9))
+        t = min((W / 2 - inset) / max(abs(dx), 1e-9), (H / 2 - inset) / max(abs(dy), 1e-9))
         px, py = W / 2 + dx * t, H / 2 + dy * t
-        self.marker = (px, py)
         n = math.hypot(dx, dy)
         ux, uy = dx / n, dy / n
         tip = (px + ux * 12, py + uy * 12)
         a = (px - ux * 8 - uy * 8, py - uy * 8 + ux * 8)
         b = (px - ux * 8 + uy * 8, py - uy * 8 - ux * 8)
-        self.pg.draw.polygon(self.surf, ACCENT, [tip, a, b])
+        self.pg.draw.polygon(self.surf, color, [tip, a, b])
+        img = self.font_small.render(text, True, color)
+        r = img.get_rect(center=(px - ux * 22 - ux * img.get_width() / 2, py - uy * 22))
+        r.clamp_ip(self.surf.get_rect().inflate(-6, -6))
+        self.surf.blit(img, r)
+        return px, py
+
+    def _draw_marker(self, cam):
+        """An arrow at the screen edge pointing at the rocket when it is out of view."""
+        fs = self.state
+        x, y = self._to_screen(fs.x, fs.y, cam)
         away = _km(math.hypot(fs.x - cam[0], fs.y - cam[1]))
-        img = self.font_small.render(f"rocket {away}", True, ACCENT)
-        self.surf.blit(
-            img, (px - ux * 20 - img.get_width() / 2, py - uy * 20 - img.get_height() / 2)
-        )
+        self.marker = self._edge_arrow(x, y, ACCENT, f"rocket {away}", outside=0)
 
     def _to_screen(self, x, y, cam):
         cx, cy, ppm = cam
-        return ((x - cx) * ppm + W / 2, -(y - cy) * ppm + H / 2)
+        dx, dy = x - cx, y - cy
+        c, s = math.cos(self._rot), math.sin(self._rot)
+        return ((dx * c - dy * s) * ppm + W / 2, -(dx * s + dy * c) * ppm + H / 2)
 
     def _on_screen(self, pt, margin=2000.0):
         return -margin <= pt[0] <= W + margin and -margin <= pt[1] <= H + margin
@@ -454,14 +503,14 @@ class Renderer:
 
     # --- world layers -----------------------------------------------------------
 
-    def _surface_angles(self, cam, radius, extra=0.002, origin=(0.0, 0.0)):
+    def _surface_angles(self, cam, radius, extra=0.0, origin=(0.0, 0.0)):
         cx, cy, ppm = cam
         cx, cy = cx - origin[0], cy - origin[1]
         if math.hypot(cx, cy) < 1.0:
             ang0 = math.atan2(self.state.y - origin[1], self.state.x - origin[0])
         else:
             ang0 = math.atan2(cy, cx)
-        half = 1.5 * (W / ppm) / radius + extra
+        half = 1.5 * max(W, H) / ppm / radius + extra
         return ang0, min(math.pi, half)
 
     def _fill_below(self, radius, color, cam, edge=None, origin=(0.0, 0.0)):
@@ -484,7 +533,9 @@ class Renderer:
             for a in (ang0 - half + 2 * half * i / n for i in range(n + 1))
         ]
         pts = [(max(-30000.0, min(30000.0, x)), max(-30000.0, min(30000.0, y))) for x, y in pts]
-        inner = max(0.05 * radius, radius - 8.0 * (W / ppm))
+        # reach below the screen even when the arc itself is far above it
+        d_cam = math.hypot(cam[0] - ox, cam[1] - oy)
+        inner = max(0.05 * radius, min(radius - 8.0 * (W / ppm), d_cam - 2.0 * max(W, H) / ppm))
         lo = [
             self._to_screen(ox + inner * math.cos(a), oy + inner * math.sin(a), cam)
             for a in (ang0 + half, ang0 - half)
@@ -494,14 +545,144 @@ class Renderer:
         if edge:
             pg.draw.aalines(self.surf, edge, False, pts)
 
-    def _draw_atmosphere(self, cam):
-        p = self.sim.planet
-        top = 1.25 * p.space_altitude
-        n = 20
-        for i in reversed(range(n)):
-            alt = top * ((i + 1) / n) ** 1.35
-            color = _mix(SKY, SPACE, (alt / top) ** 0.65)
-            self._fill_below(p.radius + alt, color, cam)
+    def _surface_bodies(self):
+        """Every body with a surface to draw: the launch planet (its pad at
+        angle pi/2) and the secondary bodies, each as a dict of origin,
+        radius, palette, relief seed, site angle (world) and sky."""
+        sim, fs = self.sim, self.state
+        p = sim.planet
+        out = [
+            dict(
+                origin=(0.0, 0.0), radius=p.radius, pal=PAL_PLANET, launch=True, body=None,
+                seed=seed_of(getattr(p, "name", "planet")), site=math.pi / 2,
+                sky=(1.25 * p.space_altitude, SKY),
+            )
+        ]  # fmt: skip
+        for b in self._bodies():
+            if b.kind == "star":
+                continue
+            atmo = b.atmosphere
+            site = None if fs.site_angle is None else b.angle(fs.time) + fs.site_angle
+            out.append(
+                dict(
+                    origin=b.position(fs.time), radius=b.radius, launch=False, body=b,
+                    pal=self.BODY_PALETTES.get(b.kind, PAL_MOON), seed=seed_of(b.name),
+                    site=site,
+                    sky=(1.25 * atmo.space_altitude, MARS_SKY) if atmo is not None else None,
+                )
+            )  # fmt: skip
+        return out
+
+    def _draw_surface_body(self, sb, cam):
+        """One body: sky shells, relief behind the horizon, the ground, a
+        terminator in map view, then its pad or landing-site flag."""
+        pg = self.pg
+        ppm = cam[2]
+        ox, oy = sb["origin"]
+        R = sb["radius"]
+        rpx = R * ppm
+        top = R + (sb["sky"][0] if sb["sky"] else 0.0)
+        center = self._to_screen(ox, oy, cam)
+        if not self._on_screen(center, margin=200 + top * ppm):
+            return
+        if sb["sky"]:
+            n = 20
+            for i in reversed(range(n)):
+                alt = sb["sky"][0] * ((i + 1) / n) ** 1.35
+                color = _mix(sb["sky"][1], SPACE, (alt / sb["sky"][0]) ** 0.65)
+                self._fill_below(R + alt, color, cam, origin=(ox, oy))
+        ground, _dark, edge = sb["pal"]
+        if rpx < 3 and not sb["launch"]:
+            pg.draw.circle(self.surf, ground, center, 3)  # keep tiny bodies visible
+        close = ppm > 0.012 and rpx > 200
+        if close:
+            self._draw_ridges(sb, cam)
+        self._fill_below(R, ground, cam, edge=edge, origin=(ox, oy))
+        if 4 < rpx < 450:
+            self._shade(center, rpx, (ox, oy))
+        if close:
+            self._draw_site(sb, cam)
+        elif sb["site"] is not None:  # too small for relief: just mark the spot
+            s = self._to_screen(ox + R * math.cos(sb["site"]), oy + R * math.sin(sb["site"]), cam)
+            if self._on_screen(s, margin=100):
+                color = PAD if sb["launch"] else MOON_SITE
+                pg.draw.circle(self.surf, color, s, 3 if sb["launch"] else 4)
+                self._label("pad" if sb["launch"] else "site", TEXT_DIM, s[0] + 6, s[1] - 6)
+
+    def _light(self, origin):
+        """Unit vector (world) towards the light: the star, else a fixed one."""
+        for b in self._bodies():
+            if b.kind == "star":
+                sx, sy = b.position(self.state.time)
+                d = math.hypot(sx - origin[0], sy - origin[1]) or 1.0
+                return (sx - origin[0]) / d, (sy - origin[1]) / d
+        return -0.6, 0.8
+
+    def _shade(self, center, rpx, origin):
+        """A terminator across a body's disc (alpha shading), so a moon is not
+        a flat grey circle."""
+        lx, ly = self._light(origin)
+        cr, sr = math.cos(self._rot), math.sin(self._rot)
+        lx, ly = lx * cr - ly * sr, lx * sr + ly * cr  # light direction on screen (y up)
+        n = int(2 * rpx) + 2
+        ax = np.arange(n) - n / 2
+        gx, gy = np.meshgrid(ax, ax, indexing="ij")  # gx: screen x, gy: screen y (down)
+        u = (gx * lx - gy * ly) / rpx  # +1 on the lit limb, -1 on the dark one
+        alpha = np.interp(0.5 * (1.0 - u), [0, 0.5, 0.85, 1.0], [0, 0.05, 0.55, 0.7]) * 255
+        alpha[np.hypot(gx, gy) > rpx] = 0
+        tile = self.pg.Surface((n, n), self.pg.SRCALPHA)
+        tile.fill((0, 0, 12, 0))
+        self.pg.surfarray.pixels_alpha(tile)[:] = alpha.astype(np.uint8)
+        self.surf.blit(tile, (round(center[0] - n / 2), round(center[1] - n / 2)))
+
+    def _draw_ridges(self, sb, cam):
+        """Two layers of seeded relief behind the horizon (visual only)."""
+        ox, oy = sb["origin"]
+        R = sb["radius"]
+        ang0, half = self._surface_angles(cam, R, origin=(ox, oy))
+        amp = relief_amplitude(R)
+        a_site = sb["site"] if sb["site"] is not None else math.pi / 2
+        pal_dark = sb["pal"][1]
+        n = 120
+
+        def scr(r, a):
+            x, y = self._to_screen(ox + r * math.cos(a), oy + r * math.sin(a), cam)
+            return max(-30000.0, min(30000.0, x)), max(-30000.0, min(30000.0, y))
+
+        for layer in (1, 0):
+            color = _mix(pal_dark, SPACE, 0.25) if layer else pal_dark
+            pts = []
+            for i in range(n + 1):
+                a = ang0 - half + 2 * half * i / n
+                h = ridge_height(sb["seed"], R * wrap_pi(a - a_site), amp, layer, (0.0,))
+                pts.append(scr(R + h + (12.0 if layer else 0.0), a))
+            pts += [scr(0.995 * R, ang0 + half), scr(0.995 * R, ang0 - half)]
+            self.pg.draw.polygon(self.surf, color, pts)
+
+    def _draw_site(self, sb, cam):
+        """The launch pad (a slab and a tower) or the landing-site flag."""
+        if sb["site"] is None:
+            return
+        pg = self.pg
+        ox, oy = sb["origin"]
+        R = sb["radius"]
+
+        def at(arc_m, up_m):
+            a = sb["site"] + arc_m / R
+            r = R + up_m
+            return self._to_screen(ox + r * math.cos(a), oy + r * math.sin(a), cam)
+
+        if sb["launch"]:
+            deck = [at(-70, 4), at(70, 4), at(70, -24), at(-70, -24)]
+            if any(self._on_screen(t, margin=200) for t in deck):
+                pg.draw.polygon(self.surf, PAD, deck)
+                pg.draw.polygon(
+                    self.surf, PAD_DARK, [at(-58, 64), at(-46, 64), at(-46, 4), at(-58, 4)]
+                )
+        else:
+            base, top = at(0, 0), at(0, 9)
+            pg.draw.line(self.surf, MOON_SITE, base, top, 2)
+            pg.draw.polygon(self.surf, MOON_SITE, [top, at(5, 7), at(0, 5)])
 
     def _label(self, text, color, x, y):
         """Blit a map label at (x, y), nudged clear of the labels and HUD
@@ -533,33 +714,6 @@ class Renderer:
             self._label(
                 f"space {p.space_altitude / 1000:.0f} km", SPACE_LINE, lp[0] + 8, lp[1] - 18
             )
-
-    def _draw_surface_features(self, cam):
-        pg = self.pg
-        p = self.sim.planet
-        ppm = cam[2]
-        R = p.radius
-        if ppm < 0.012:  # features would be sub-pixel noise; mark the pad instead
-            s = self._to_screen(0.0, R, cam)
-            if self._on_screen(s, margin=0):
-                pg.draw.circle(self.surf, PAD, s, 3)
-                self._label("pad", TEXT_DIM, s[0] + 6, s[1] - 6)
-            return
-
-        def at(arc_m, up_m):
-            a = math.pi / 2 + arc_m / R  # pad is at angle pi/2
-            r = R + up_m
-            return self._to_screen(r * math.cos(a), r * math.sin(a), cam)
-
-        for off, hw, hh in self.hills:
-            tri = [at(off - hw, 0.0), at(off, hh), at(off + hw, 0.0)]
-            if any(self._on_screen(t, margin=200) for t in tri):
-                pg.draw.polygon(self.surf, GROUND_DARK, tri)
-        # launch pad: a slab the rocket stands on, plus a small tower
-        deck = [at(-70, 4), at(70, 4), at(70, -24), at(-70, -24)]
-        if any(self._on_screen(t, margin=200) for t in deck):
-            pg.draw.polygon(self.surf, PAD, deck)
-            pg.draw.polygon(self.surf, PAD_DARK, [at(-58, 64), at(-46, 64), at(-46, 4), at(-58, 4)])
 
     # --- trajectory -------------------------------------------------------------
 
@@ -654,23 +808,32 @@ class Renderer:
                 self._label(f"{name} {alt / 1000:.0f}k", ORBIT_PATH, s[0] + 6, s[1] - 16)
 
     def _draw_trail(self, cam):
+        """The flight path, fading with age and dimmed from before the last
+        mission phase change (so ascent streaks do not cross the landing)."""
         trail = self.trail
-        pts = trail[:: max(1, len(trail) // 1200)] + trail[-1:]
+        step = max(1, len(trail) // 1200)
+        pts = trail[::step] + trail[-1:]
         n = len(pts)
         if n < 2:
             return
+        cut = -1 if self._cut is None else self._cut // step
+        fx = self._fx
+        fx.fill((0, 0, 0, 0))
         prev = None
         for i, (x, y) in enumerate(pts):
             s = self._to_screen(x, y, cam)
             ok = self._on_screen(s)
             if prev is not None and ok:
-                color = _mix((70, 100, 128), TRAIL, 0.3 + 0.7 * (i / n))
-                self.pg.draw.aaline(self.surf, color, prev, s)
+                a = 0.06 + 0.9 * (i / n) ** 1.6
+                if i <= cut:
+                    a *= 0.2
+                self.pg.draw.line(fx, (*TRAIL, round(255 * a)), prev, s, 2)
             prev = s if ok else None
+        self.surf.blit(fx, (0, 0))
 
-    BODY_COLORS: ClassVar[dict[str, tuple[tuple[int, int, int], tuple[int, int, int]]]] = {
-        "moon": (MOON, MOON_SHADE),
-        "planet": (MARS, MARS_SHADE),
+    BODY_PALETTES: ClassVar[dict[str, tuple[tuple[int, int, int], ...]]] = {
+        "moon": PAL_MOON,
+        "planet": PAL_MARS,
     }
 
     def _draw_star(self, body, cam):
@@ -690,39 +853,26 @@ class Renderer:
 
     def _draw_secondary_bodies(self, cam):
         """Every `CelestialBody` the env has: stars with their system orbits,
-        moons and planets with their sphere of influence and landing site."""
-        fs = self.state
-        t = fs.time
-        site_angle = fs.site_angle
+        moons and planets with their surface, sphere of influence and site."""
+        t = self.state.time
         for body in self._bodies():
             if body.kind == "star":
                 self._draw_star(body, cam)
                 continue
-            fill, shade = self.BODY_COLORS.get(body.kind, (MOON, MOON_SHADE))
+            sb = next(b for b in self._surface_bodies() if b["body"] is body)
+            self._draw_surface_body(sb, cam)
             center = self._to_screen(*body.position(t), cam)
             r_px = max(3.0, body.radius * cam[2])
-            if not self._on_screen(center, margin=200 + r_px):
-                continue
-            if r_px == 3.0:
-                self.pg.draw.circle(self.surf, fill, center, r_px)
-            else:  # a close-up of the surface: the disc is bigger than the screen
-                self._fill_below(body.radius, fill, cam, edge=shade, origin=body.position(t))
             soi_px = body.soi * cam[2]
-            if 1.4 * r_px < soi_px < 2500:
+            if 1.4 * r_px < soi_px < 2500 and self._on_screen(center, margin=soi_px):
                 self.pg.draw.circle(self.surf, SPACE_LINE, center, soi_px, width=1)
-            if site_angle is None:
-                continue
-            site = self._to_screen(*body.site_world(t, site_angle), cam)
-            if self._on_screen(site, margin=100):
-                self.pg.draw.circle(self.surf, MOON_SITE, site, 4)
-                self._label("site", MOON_SITE, site[0] + 6, site[1] - 6)
 
     # --- rocket -----------------------------------------------------------------
 
     def _frame_fn(self, world_pos, theta, size, cam):
         """Maps rocket-frame coords (+x = nose, units of `size`) to screen."""
         pos = self._to_screen(*world_pos, cam)
-        c, s = math.cos(theta), math.sin(theta)
+        c, s = math.cos(theta + self._rot), math.sin(theta + self._rot)
 
         def at(fx, fy):
             fx, fy = fx * size, fy * size
@@ -761,6 +911,7 @@ class Renderer:
                 x0 = art.stages[fs.stage - 1].x0
                 draw_stage(pg, self.surf, lambda fx, fy: dat(fx - x0, fy), art, fs.stage - 1)
 
+        self._draw_glow(cam, ppm, art.length_from(fs.stage))
         at0 = self._frame_fn((fs.x, fs.y), fs.theta, ppm, cam)
 
         def at(fx, fy):
@@ -771,6 +922,18 @@ class Renderer:
             draw_stage(pg, self.surf, at, art, i, legs)
         if self.blend > 0.5 or ppm > 1.5 * cam[2]:  # ship marker: easy to spot at planet scale
             pg.draw.circle(self.surf, ACCENT, self._to_screen(fs.x, fs.y, cam), 10, width=1)
+
+        td = self.sim.touchdown
+        if td is not None and fs.hold > 0.0:  # the touchdown hold: a ring that fills in
+            r = max(14.0, 0.7 * art.length_from(fs.stage) * ppm)
+            c = self._to_screen(fs.x, fs.y, cam)
+            rect = self.pg.Rect(c[0] - r, c[1] - r, 2 * r, 2 * r)
+            frac = min(1.0, fs.hold / td.hold_seconds)
+            self.pg.draw.circle(self.surf, BAR_BG, c, r, width=2)
+            if frac > 0.0:
+                self.pg.draw.arc(
+                    self.surf, GOOD, rect, math.pi / 2, math.pi / 2 + 2 * math.pi * frac, 3
+                )
 
         throttle = fs.throttle
         if throttle > 0.0 and fs.termination is None:
@@ -785,6 +948,123 @@ class Renderer:
                 FLAME_IN,
                 [at(base + 0.02, 0.6 * hw), at(base + 0.02, -0.6 * hw), at(base - 0.55 * L, 0.0)],
             )
+
+    def _track_phase(self):
+        """Per frame: note a mission phase change (the trail before it is
+        dimmed) and ease the reentry glow."""
+        fs, info = self.state, self.info
+        if len(self.trail) < (self._cut or 0) or fs.step == 0:
+            self._cut = None
+        phase = (info.get("returning"), fs.soi)
+        if self._phase is not None and phase != self._phase:
+            self._cut = len(self.trail)
+        self._phase = phase
+        p = self.sim.planet
+        speed = math.hypot(fs.vx, fs.vy)
+        q = 0.5 * p.density(max(0.0, fs.altitude)) * speed**2  # dynamic pressure, Pa
+        vr = (fs.x * fs.vx + fs.y * fs.vy) / (math.hypot(fs.x, fs.y) or 1.0)
+        ref = 8e6 * (math.sqrt(p.mu / p.radius) / 2426.0) ** 3
+        want = 0.0
+        if vr < 0 and fs.soi == "planet":
+            want = max(0.0, min(1.0, (q * speed / ref - 0.2) * 1.25))
+        self._glow += (want - self._glow) * 0.15
+
+    def _draw_glow(self, cam, ppm, length):
+        """Reentry glow: a hot halo on the vehicle and a streak along the path it came by."""
+        fs = self.state
+        g = self._glow
+        if g < 0.02:
+            return
+        sx, sy = self._to_screen(fs.x, fs.y, cam)
+        bx, by = self._to_screen(fs.x - fs.vx, fs.y - fs.vy, cam)  # one second back
+        n = math.hypot(bx - sx, by - sy) or 1.0
+        ux, uy = (bx - sx) / n, (by - sy) / n
+        r = max(14.0, length * ppm) * (1.2 + 1.8 * g)
+        fx = self._fx
+        fx.fill((0, 0, 0, 0))
+        steps = 24
+        for k in range(steps, -1, -1):  # tail first, so the head overdraws it
+            t = k / steps
+            c = (sx + ux * r * 2.6 * t, sy + uy * r * 2.6 * t)
+            alpha = round(255 * 0.55 * g * (1 - t) ** 1.5)
+            self.pg.draw.circle(
+                fx, (255, 100 + round(50 * (1 - t)), 40, alpha), c, max(3.0, r * (0.8 - 0.5 * t))
+            )
+        for j in range(12):  # the head: rings from a faint rim to a hot core
+            f = j / 11
+            col = (255, round(110 + 104 * f), round(50 + 90 * f), round(255 * g * (0.1 + 0.6 * f)))
+            self.pg.draw.circle(fx, col, (sx, sy), r * (0.9 - 0.7 * f))
+        self.surf.blit(fx, (0, 0))
+
+    # --- wayfinding -------------------------------------------------------------
+
+    def _target(self):
+        """(x, y, label) of what the mission wants the rocket to reach now:
+        the target body and then its landing site, or the pad on the way home."""
+        fs, sim = self.state, self.sim
+        if fs.termination is not None:
+            return None
+        # the site mission's target is the one non-star body the sim carries
+        tb = next((b for b in self._bodies() if b.kind != "star"), None)
+        if tb is not None and fs.site_angle is not None:
+            if fs.soi == tb.name:
+                return (*tb.site_world(fs.time, fs.site_angle), "site")
+            return (*tb.position(fs.time), tb.name)
+        if self.info.get("returning") and fs.soi == "planet":
+            return 0.0, sim.planet.radius, "pad"
+        return None
+
+    def _impact_point(self):
+        """(x, y, miss m): where the coasting conic meets the surface of the
+        body the rocket is bound to, and how far that is from the site or pad."""
+        fs = self.state
+        _soi, cx, cy, mu, R, body = self._soi()
+        if fs.termination is not None or (body is not None and body.kind == "star"):
+            return None
+        vr = ((fs.x - cx) * (fs.vx) + (fs.y - cy) * fs.vy) / (math.hypot(fs.x - cx, fs.y - cy) or 1)
+        alt = math.hypot(fs.x - cx, fs.y - cy) - R
+        if alt < 50.0 or not (self.info.get("returning") or vr < 0):
+            return None
+        if body is None:
+            hit, miss = impact_point(mu, R, fs.x, fs.y, fs.vx, fs.vy, math.pi / 2)
+            if not hit:
+                return None
+            a = math.pi / 2 + miss
+            return R * math.cos(a), R * math.sin(a), R * abs(miss)
+        site = fs.site_angle or 0.0
+        g = Guidance(body, fs.time, fs.x, fs.y, fs.vx, fs.vy, site, 0.0, 0.0)
+        if not (g.impact.reaches and math.isfinite(g.impact.dt)):
+            return None
+        miss = g.actual_miss
+        a = body.angle(fs.time) + site + miss / R
+        return cx + R * math.cos(a), cy + R * math.sin(a), abs(miss)
+
+    def _draw_wayfinding(self, cam):
+        """The target arrow (a ring on it when visible) and the predicted
+        touchdown marker, coloured by miss distance. T toggles both."""
+        self.target_screen = self.impact_screen = None
+        if not self.overlays:
+            return
+        fs, pg = self.state, self.pg
+        hit = self._impact_point()
+        if hit is not None:
+            x, y = self._to_screen(hit[0], hit[1], cam)
+            self.impact_screen = (x, y, hit[2])
+            if self._on_screen((x, y), margin=-20):
+                col = GOOD if hit[2] <= 500 else WARM if hit[2] <= 5000 else BAD
+                pg.draw.line(self.surf, col, (x - 7, y - 7), (x + 7, y + 7), 2)
+                pg.draw.line(self.surf, col, (x - 7, y + 7), (x + 7, y - 7), 2)
+                self._label(f"impact {_km(hit[2])}", col, x + 10, y - 22)
+        target = self._target()
+        if target is None:
+            return
+        x, y = self._to_screen(target[0], target[1], cam)
+        text = f"{target[2]} {_km(math.hypot(target[0] - fs.x, target[1] - fs.y))}"
+        edge = self._edge_arrow(x, y, MOON_SITE, text, inset=26)
+        self.target_screen = (x, y, edge is not None)
+        if edge is None:
+            pg.draw.circle(self.surf, MOON_SITE, (x, y), 14, width=2)
+            self._label(text, MOON_SITE, x + 18, y - 8)
 
     # --- HUD --------------------------------------------------------------------
 
@@ -946,6 +1226,7 @@ class Renderer:
             for event in pg.event.get(eventtype=pg.KEYDOWN):
                 if not self.handle_event(event):
                     pg.event.post(event)  # not a camera key: the script's to read
+        self._track_phase()
         cam = self._camera()
         self._taken = [
             self.pg.Rect(0, 0, 300, 280),  # left readout panel
@@ -956,14 +1237,13 @@ class Renderer:
         self.surf.fill(SPACE)
         for x, y, r in self.stars:
             pg.draw.circle(self.surf, STAR, (x, y), r)
-        self._draw_atmosphere(cam)
-        self._fill_below(self.sim.planet.radius, GROUND, cam, edge=GROUND_EDGE)
-        self._draw_surface_features(cam)
+        self._draw_surface_body(self._surface_bodies()[0], cam)
         self._draw_space_line(cam)
         self._draw_orbit(cam)
         self._draw_secondary_bodies(cam)
         self._draw_trail(cam)
         self._draw_rocket(cam)
+        self._draw_wayfinding(cam)
         self._draw_hud()
         self._draw_marker(cam)
 

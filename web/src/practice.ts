@@ -1,6 +1,8 @@
 /**
  * The practice ids MoonLandingFromOrbit-v0/-v1 and MarsLandingFromOrbit-v0: a powered landing from a parking
- * orbit, started from shipped expert states (port of orbital_gym/rl/landing.py: LandingEnv, FromOrbit).
+ * orbit, started from shipped expert states (port of orbital_gym/rl/landing.py: LandingEnv, FromOrbit). The
+ * ids are the native task (decision 0012): the mission's observation plus the window left, its action, its
+ * reward; the training aids are in recipe.ts.
  *
  * Reset picks a start state with numpy's RNG (see rng.ts), so a seed gives the same episode as Python. The
  * start-state banks are web/data/*.bin.gz, made from orbital_gym/data/*.npz by web/scripts/build_starts.py.
@@ -8,7 +10,6 @@
 
 import type { EnvState, Env, StepResult } from "./env";
 import { OrbitalEnv } from "./env";
-import { Guidance } from "./guidance";
 import { wrapPi } from "./kinematics";
 import type { Info, ResetOptions } from "./missions";
 import type { Landing } from "./moonMars";
@@ -87,47 +88,6 @@ export async function loadBank(url: string | URL): Promise<StartBank> {
 
 // --- tasks and reward -----------------------------------------------------------------
 
-interface RewardConfig {
-  wDist: number;
-  dScale: number;
-  wSpeed: number;
-  vScale: number;
-  wMiss: number;
-  missScale: number;
-  onSite: number;
-  softBase: number;
-  softNear: number;
-  softScale: number;
-  crashMin: number;
-  crashMax: number;
-  crashVRef: number;
-  fail: number;
-  fuel: number;
-  hoverAlt: number;
-  hoverCost: number;
-}
-
-/** The reference reward (EXPERIMENTS.md, ppo-zem-v15) that the registered practice ids freeze. */
-const REFERENCE: RewardConfig = {
-  wDist: 2.0,
-  dScale: 400_000.0,
-  wSpeed: 1.0,
-  vScale: 1_100.0,
-  wMiss: 2.0,
-  missScale: 20_000.0,
-  onSite: 10.0,
-  softBase: 1.0,
-  softNear: 4.0,
-  softScale: 20_000.0,
-  crashMin: 4.0,
-  crashMax: 10.0,
-  crashVRef: 300.0,
-  fail: 10.0,
-  fuel: 0.0005,
-  hoverAlt: 500.0,
-  hoverCost: 0.02,
-};
-
 interface Task {
   mission: "ToMoon-v0" | "ToMoon-v1" | "ToMars-v0";
   maxSteps: number;
@@ -135,7 +95,6 @@ interface Task {
   soft: string[];
   siteSigmaMax: number; // rad; cap on the descent-start site offset
   window: number; // steps an episode may take from parking-orbit entry
-  reward: RewardConfig;
 }
 
 const MOON: Task = {
@@ -145,7 +104,6 @@ const MOON: Task = {
   soft: ["landed_moon", "landed_moon_site"],
   siteSigmaMax: 0.04,
   window: 1_800,
-  reward: REFERENCE,
 };
 
 export const PRACTICE_TASKS: Record<string, Task> = {
@@ -158,7 +116,6 @@ export const PRACTICE_TASKS: Record<string, Task> = {
     soft: ["landed_mars", "landed_mars_site"],
     siteSigmaMax: 0.047,
     window: 5_200,
-    reward: { ...REFERENCE, dScale: 850_000.0, vScale: 934.0, missScale: 50_000.0, softScale: 50_000.0 },
   },
 };
 
@@ -169,8 +126,6 @@ export interface PracticeOptions {
   level?: number;
   /** How far the site is re-randomised from the expert's. */
   siteNoise?: number;
-  /** Include the eight zero-effort guidance channels. */
-  extraObs?: boolean;
   /** Every episode starts at parking-orbit entry, no noise: the evaluation distribution. */
   nominal?: boolean;
   seed?: number;
@@ -189,16 +144,14 @@ export class PracticeEnv implements Env {
   readonly actionSize = 3;
   readonly inner: OrbitalEnv;
   readonly bank: StartBank;
-  private readonly task: Task;
-  private readonly landing: Landing;
+  readonly task: Task;
+  readonly landing: Landing;
   private rng: Generator;
   private readonly level: number;
   private readonly siteNoise: number;
-  private readonly extraObs: boolean;
   private readonly nominal: boolean;
   private t = 0;
   private cap: number;
-  private phi = 0.0;
   private dv0 = 0.0;
   private startTtl = 0;
   private startInOrbit = false;
@@ -213,7 +166,6 @@ export class PracticeEnv implements Env {
     this.bank = o.bank;
     this.level = o.level ?? 1.0;
     this.siteNoise = o.siteNoise ?? 1.0;
-    this.extraObs = o.extraObs ?? true;
     this.nominal = o.nominal ?? false;
     this.inner = new OrbitalEnv(task.mission, { maxEpisodeSteps: task.maxSteps, hoverControl: true });
     this.landing = this.inner.mission as Landing;
@@ -351,100 +303,44 @@ export class PracticeEnv implements Env {
       this.nominal || this.startInOrbit
         ? this.task.window
         : Math.min(this.task.window, Math.trunc(this.startTtl) + WINDOW_SLACK);
-    this.phi = this.potential();
     this.dv0 = this.inner.sim.vehicle.dvUsed;
-    return { obs: this.obs(), info: this.info(this.inner.mission.info(), 0.0), state: this.inner.state() };
+    return { obs: this.obs(), info: this.info(this.inner.mission.info()), state: this.inner.state() };
   }
 
-  private guidance(): Guidance {
-    const { vehicle: v, flight: f } = this.inner.sim;
-    const sim = this.inner.sim;
-    return new Guidance(
-      this.landing.targetBody, f.time, v.rx, v.ry, v.vx, v.vy, this.landing.siteAngle,
-      sim.rocket.stages[v.stage].thrust / v.mass, sim.deltaVRemaining(),
-    );
-  }
-
-  private relSpeed(): number {
+  relSpeed(): number {
     const { vehicle: v, flight: f } = this.inner.sim;
     return this.landing.targetBody.relativeSpeed(v.rx, v.ry, v.vx, v.vy, f.time);
   }
 
-  private potential(): number {
-    const rc = this.task.reward;
-    const phi = (-rc.wDist * this.landing.siteDistance()) / rc.dScale - (rc.wSpeed * this.relSpeed()) / rc.vScale;
-    // asinh-shaped miss term: in orbit the stop-and-drop virtual miss, a continuous timing gradient while coasting
-    return phi + this.guidance().missPotential(rc.wMiss, rc.missScale);
-  }
-
-  /** The policy's (throttle, up, east) in the body frame -> the env's (throttle, radial, tangential), float32. */
-  private envAction(action: ArrayLike<number>): number[] {
-    const sim = this.inner.sim;
-    const v = sim.vehicle;
-    const a0 = Math.min(1, Math.max(-1, action[0])); // 'exp' throttle map: passed straight through
-    const [mx, my] = this.landing.targetBody.position(sim.flight.time);
-    const px = v.rx - mx;
-    const py = v.ry - my;
-    const d = Math.max(1.0, Math.hypot(px, py));
-    const upx = px / d;
-    const upy = py / d;
-    const wx = action[1] * upx + action[2] * upy; // east = (uy, -ux)
-    const wy = action[1] * upy + action[2] * -upx;
-    const [ux, uy, tx, ty] = sim.localFrame();
-    return [a0, wx * ux + wy * uy, wx * tx + wy * ty].map(Math.fround);
-  }
-
+  /** The native step: the mission's own action, reward and termination, plus the window limit. */
   step(action: ArrayLike<number>): StepResult {
-    const u = this.inner;
-    const rc = this.task.reward;
-    const dvBefore = u.sim.vehicle.dvUsed;
-    const r = u.step(this.envAction(action));
+    const r = this.inner.step(Array.from(action, Math.fround));
     this.t += 1;
-    let term = r.info.termination as string | null;
     let truncated = r.truncated;
     let info = r.info;
     if (!r.terminated && !truncated && this.t >= this.cap) {
       truncated = true;
-      term = "window_limit";
-      info = { ...info, termination: term };
+      info = { ...info, termination: "window_limit" };
     }
-    const done = r.terminated || truncated;
-    const phiNew = done ? 0.0 : this.potential();
-    // difference form, not gamma*phi' - phi: a negative potential would pay for staying alive
-    let reward = phiNew - this.phi;
-    this.phi = phiNew;
-    const { vehicle: v, flight: f } = u.sim;
-    reward -= rc.fuel * (v.dvUsed - dvBefore);
-    const onLegs = (this.landing as Landing & { contact?: boolean }).contact === true;
-    if (rc.hoverCost > 0.0 && !done && !onLegs && this.landing.targetBody.altitude(v.rx, v.ry, f.time) < rc.hoverAlt) {
-      reward -= rc.hoverCost;
-    }
-    const miss = this.landing.siteDistance();
-    if (term === this.task.onSite) reward += rc.onSite;
-    else if (term !== null && this.task.soft.includes(term)) reward += rc.softBase + rc.softNear * Math.exp(-miss / rc.softScale);
-    else if (term === "crashed") reward -= rc.crashMin + (rc.crashMax - rc.crashMin) * Math.min(1.0, this.relSpeed() / rc.crashVRef);
-    else if (done) reward -= rc.fail;
-    return { obs: this.obs(), reward, terminated: r.terminated, truncated, info: this.info(info, r.reward), state: r.state };
+    return { obs: this.obs(), reward: r.reward, terminated: r.terminated, truncated, info: this.info(info), state: r.state };
   }
 
   private obs(): Float32Array {
     const base = this.inner.mission.obs();
     const n = base.length;
-    const out = new Float32Array(n + 1 + (this.extraObs ? Guidance.N_CHANNELS : 0));
+    const out = new Float32Array(n + 1);
     out.set(base);
     out[n] = (this.cap - this.t) / Math.max(1, this.task.window);
-    if (this.extraObs) out.set(this.guidance().channels(), n + 1);
     return out;
   }
 
-  private info(info: Info, nativeReward: number): Info {
+  private info(info: Info): Info {
     const u = this.inner.sim;
     const term = info.termination as string | null;
     const onSite = term === this.task.onSite;
     const siteDistance = this.landing.siteDistance();
     return {
       ...info,
-      nativeReward,
       nativeReturn: u.flight.episodeReturn,
       startTtl: this.startTtl,
       level: this.level,

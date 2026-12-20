@@ -23,8 +23,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import explog
 
-from orbital_gym.rl.landing import RewardConfig
 from orbital_gym.rl.trainer import TrainConfig, TrainingRun, evaluate_checkpoint
+from orbital_gym.rl.wrappers import RewardConfig
 
 
 def _add_fields(parser: argparse.ArgumentParser, cls: type, prefix: str = "") -> None:

@@ -11,20 +11,21 @@ import gymnasium as gym
 import numpy as np
 import pytest
 
-from orbital_gym.rl.landing import (
-    MARS_TASK,
-    MOON_TASK,
+from orbital_gym.rl.landing import MARS_TASK, MOON_TASK, MarsLandingFromOrbit, MoonLandingFromOrbit
+from orbital_gym.rl.wrappers import (
     REFERENCE_REWARD,
-    MarsLandingFromOrbit,
-    MoonLandingFromOrbit,
     RewardConfig,
+    default_reward,
+    practice_env,
+    reference_recipe,
+    reference_reward,
 )
 
 
 def test_moon_task_is_the_reference_and_mars_is_scaled() -> None:
-    assert MOON_TASK.default_reward == RewardConfig()
-    assert MOON_TASK.reference_reward == REFERENCE_REWARD
-    mars = MARS_TASK.reference_reward
+    assert default_reward(MOON_TASK) == RewardConfig()
+    assert reference_reward(MOON_TASK) == REFERENCE_REWARD
+    mars = reference_reward(MARS_TASK)
     assert (mars.w_miss, mars.fuel, mars.hover_cost) == (2.0, 0.0005, 0.02)  # the recipe
     assert mars.d_scale > REFERENCE_REWARD.d_scale and mars.v_scale < REFERENCE_REWARD.v_scale
     assert MARS_TASK.soft == ("landed_mars", "landed_mars_site")
@@ -71,3 +72,19 @@ def test_nominal_episodes_start_at_parking_orbit_entry(env_id: str) -> None:
     _, reward, terminated, truncated, _ = env.step(np.zeros(3, np.float32))
     assert isinstance(reward, float) and not terminated and not truncated
     env.close()
+
+
+def test_practice_id_is_native_and_the_recipe_adds_the_aids() -> None:
+    native = gym.make("MoonLandingFromOrbit-v0", nominal=True)
+    aided = reference_recipe(gym.make("MoonLandingFromOrbit-v0", nominal=True))
+    o_n, _ = native.reset(seed=3, options={"site_angle": 1.0})
+    o_a, _ = aided.reset(seed=3, options={"site_angle": 1.0})
+    assert o_n.shape == (31,) and o_a.shape == (39,)  # 30 mission + time left; + 8 guidance
+    assert np.array_equal(o_n, o_a[:31])
+    a = np.array([0.2, 0.3, -0.4], np.float32)
+    _, r_n, *_ = native.step(a)
+    _, r_a, _, _, info = aided.step(a)
+    assert r_a != r_n and info["native_reward"] == r_n  # shaped vs the mission's own
+    assert practice_env(aided).env.episode_return == pytest.approx(r_n)
+    native.close()
+    aided.close()
