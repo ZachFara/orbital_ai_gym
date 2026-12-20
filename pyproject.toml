@@ -18,6 +18,7 @@ render = ["pygame>=2.5"]
 train = ["stable-baselines3>=2.3", "mlflow>=3", "imageio>=2.30", "moviepy>=2.1"]
 dev = [
     "pytest>=8",
+    "pillow>=10",
     "ruff>=0.14",
     "mypy>=1.19",
     "vulture>=2.14",
@@ -36,6 +37,10 @@ include = ["orbital_gym*"]
 # that predates the gates; PROGRESS.md carries one burn-down task per entry
 # and an entry is deleted the moment its file passes.
 # ---------------------------------------------------------------------------
+
+[tool.pytest.ini_options]
+markers = ["slow: parity cases that take tens of seconds (Mars, practice-env banks); run by `make parity` and CI"]
+addopts = "-m 'not slow'"
 
 [tool.ruff]
 line-length = 100
