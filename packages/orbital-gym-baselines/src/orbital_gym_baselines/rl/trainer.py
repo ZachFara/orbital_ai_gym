@@ -27,7 +27,8 @@ import mlflow
 import numpy as np
 import torch as th
 from orbital_gym.guidance import Guidance
-from orbital_gym.practice import LANDING_ENVS, LandingEnv, StateBank, load_bank
+from orbital_gym.registry import LANDING_STARTS, LANDING_TASKS
+from orbital_gym.starts import StartStates
 from stable_baselines3 import PPO
 from stable_baselines3.common.callbacks import BaseCallback
 from stable_baselines3.common.utils import explained_variance
@@ -43,8 +44,10 @@ from torch.nn import functional as F
 from .wrappers import (
     REFERENCE_GAMMA,
     REFERENCE_REWARD,
+    PracticeControls,
     RewardConfig,
     current_obs,
+    landing_start,
     practice_env,
     reference_recipe,
 )
@@ -58,7 +61,7 @@ class TrainConfig:
 
     name: str = ""
     hypothesis: str = ""
-    task: str = "moon"  # which landing task (orbital_gym.practice.LANDING_ENVS)
+    task: str = "moon"  # which landing task (orbital_gym.registry.LANDING_TASKS)
     steps: int = 30_000_000
     envs: int = 8
     n_steps: int = 1024
@@ -258,15 +261,17 @@ def make_env(
     kwargs.update(overrides)
 
     def _thunk() -> gym.Env[Any, Any]:
-        return recipe(LANDING_ENVS[cfg.task](None, **kwargs), cfg)
+        return recipe(LANDING_TASKS[cfg.task](**kwargs), cfg)
 
     return _thunk
 
 
-def recipe(env: LandingEnv, cfg: TrainConfig) -> gym.Env[Any, Any]:
-    """`reference_recipe` with the run's research knobs."""
-    return reference_recipe(
-        env, reward=cfg.reward, throttle_map=cfg.throttle_map, extra_obs=cfg.extra_obs
+def recipe(env: gym.Env[Any, Any], cfg: TrainConfig) -> gym.Env[Any, Any]:
+    """`reference_recipe` with the run's research knobs, plus the curriculum knobs."""
+    return PracticeControls(
+        reference_recipe(
+            env, reward=cfg.reward, throttle_map=cfg.throttle_map, extra_obs=cfg.extra_obs
+        )
     )
 
 
@@ -275,8 +280,7 @@ def nominal_env(
 ) -> gym.Env[Any, Any]:
     """The evaluation env: every episode starts at parking-orbit entry."""
     return recipe(
-        LANDING_ENVS[cfg.task](
-            None,
+        LANDING_TASKS[cfg.task](
             nominal=True,
             window=cfg.window or None,
             state_noise=0.0,
@@ -328,7 +332,7 @@ def evaluate(model: Any, env: gym.Env[Any, Any], episodes: int, verbose: bool = 
                 f"rel {r['rel_speed']:6.1f} m/s  miss {r['miss_km']:6.1f} km  "
                 f"dv {r['dv_spent']:5.0f}  native {r['native_return']:6.0f}"
             )
-    out = summarize(rows, practice_env(env).bank.prefix_return)
+    out = summarize(rows, landing_start(env).starts.prefix_return)
     if verbose:
         print(
             f"  -> on-site {out['on_site']:.0%}  soft {out['soft']:.0%}  "
@@ -403,7 +407,7 @@ class Curriculum(BaseCallback):
             return
         self.training_env.env_method("set_rule_slack", self.rule_slack)
         if self.probe_env is not None:
-            practice_env(self.probe_env).set_rule_slack(self.rule_slack)
+            self.probe_env.get_wrapper_attr("set_rule_slack")(self.rule_slack)
 
     def _on_step(self) -> bool:
         for info in self.locals["infos"]:
@@ -416,7 +420,7 @@ class Curriculum(BaseCallback):
 
     def _probe(self) -> float:
         assert self.probe_env is not None
-        practice_env(self.probe_env).set_level(self.level)
+        self.probe_env.get_wrapper_attr("set_level")(self.level)
         hits = 0
         for _ in range(self.cfg.probe_episodes):
             obs, _ = self.probe_env.reset()
@@ -535,13 +539,13 @@ class PeriodicEval(BaseCallback):
 # --- behavior cloning ------------------------------------------------------------------
 
 
-def bc_dataset(bank: StateBank, cfg: TrainConfig) -> tuple[np.ndarray, np.ndarray]:
+def bc_dataset(bank: StartStates, cfg: TrainConfig) -> tuple[np.ndarray, np.ndarray]:
     """(obs, action) pairs for every bank state, in the task's spaces."""
     env = make_env(cfg, seed=0, level=1.0, state_noise=0.0)()
     to_frame = env.get_wrapper_attr("expert_action")
     obs, act = [], []
     for e in bank.entries:
-        practice_env(env).load_entry(e)
+        landing_start(env).load_entry(practice_env(env), e)
         obs.append(current_obs(env))
         act.append(to_frame(e))
     return np.stack(obs), np.stack(act)
@@ -654,8 +658,7 @@ class TrainingRun:
         self.explog = explog
         self.name = cfg.name or time.strftime("ppo_%Y%m%d_%H%M%S")
         self.out_dir = os.path.join("models", self.name)
-        task = LANDING_ENVS[cfg.task].TASK
-        self.bank: StateBank = load_bank(task.bank_path, task)
+        self.bank = StartStates.load(LANDING_STARTS[cfg.task])
 
     # -- building -------------------------------------------------------------------------
 

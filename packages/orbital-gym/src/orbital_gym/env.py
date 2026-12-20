@@ -35,7 +35,7 @@ publishes `state` (a `FlightState`, rebuilt after every reset and step).
 from __future__ import annotations
 
 import math
-from typing import Any, ClassVar, Generic
+from typing import Any, ClassVar, Generic, Protocol
 
 import gymnasium as gym
 import numpy as np
@@ -49,6 +49,28 @@ from .state import FlightState
 # The mission is the env's one type parameter, so `to_mars().mission` is a MarsMission.
 # Covariant (the mission is only read); a bare `OrbitalEnv` means any Mission.
 M_co = TypeVar("M_co", bound=Mission, covariant=True, default=Mission)
+
+
+class Start(Protocol):
+    """Where and for how long an episode runs, when it is not a launch from the pad
+    (`orbital_gym.starts.LandingFromOrbit`). `begin` places the vehicle after the env's
+    own reset (`handover`: the env did not reset, the flight goes on from where it is)."""
+
+    def begin(
+        self,
+        env: OrbitalEnv[Any],
+        seed: int | None,
+        options: dict[str, Any] | None,
+        handover: bool,
+    ) -> None: ...
+
+    def tick(self) -> bool:
+        """One step taken; True when the start's window is used up."""
+        ...
+
+    def time_left(self) -> float: ...
+
+    def info(self, env: OrbitalEnv[Any], info: dict[str, Any]) -> dict[str, Any]: ...
 
 
 class OrbitalEnv(gym.Env[np.ndarray[Any, Any], np.ndarray[Any, Any]], Generic[M_co]):
@@ -66,6 +88,7 @@ class OrbitalEnv(gym.Env[np.ndarray[Any, Any], np.ndarray[Any, Any]], Generic[M_
         attitude_control: bool = True,
         hover_control: bool = False,
         render_mode: str | None = None,
+        start: Start | None = None,
     ) -> None:
         self.sim = sim
         self.mission = mission
@@ -86,7 +109,12 @@ class OrbitalEnv(gym.Env[np.ndarray[Any, Any], np.ndarray[Any, Any]], Generic[M_
         self.termination: str | None = None
         self.episode_return = 0.0
         self.state: FlightState
+        self.start: Start | None = None
         self.reset(seed=None)
+        if start is not None:  # the construction reset is a plain launch: it draws nothing
+            self.start = start
+            n = self.observation_space.shape[0]  # + the window channel
+            self.observation_space = spaces.Box(-20.0, 20.0, shape=(n + 1,), dtype=np.float32)
 
     # --- Gym API -------------------------------------------------------------
 
@@ -94,12 +122,17 @@ class OrbitalEnv(gym.Env[np.ndarray[Any, Any], np.ndarray[Any, Any]], Generic[M_
         self, *, seed: int | None = None, options: dict[str, Any] | None = None
     ) -> tuple[np.ndarray[Any, Any], dict[str, Any]]:
         super().reset(seed=seed)
-        self.sim.reset()
-        self.mission.reset(self.sim, options)
-        self.termination = None
-        self.episode_return = 0.0
-        v = self.sim.vehicle
-        self.trail = [(v.x, v.y)]
+        start = self.start
+        handover = start is not None and bool(options and options.get("handover"))
+        if not handover:
+            self.sim.reset()
+            self.mission.reset(self.sim, options)
+            self.termination = None
+            self.episode_return = 0.0
+            v = self.sim.vehicle
+            self.trail = [(v.x, v.y)]
+        if start is not None:
+            start.begin(self, seed, options, handover)
         self.refresh_state()
         return self.observation(), self.info()
 
@@ -150,6 +183,9 @@ class OrbitalEnv(gym.Env[np.ndarray[Any, Any], np.ndarray[Any, Any]], Generic[M_
         truncated = not terminated and self.sim.steps >= self.mission.max_episode_steps
         if truncated:
             self.termination = "time_limit"
+        if self.start is not None and self.start.tick() and not terminated and not truncated:
+            truncated = True
+            self.termination = "window_limit"
 
         self.episode_return += reward
         self.refresh_state()
@@ -165,14 +201,17 @@ class OrbitalEnv(gym.Env[np.ndarray[Any, Any], np.ndarray[Any, Any]], Generic[M_
         )
 
     def observation(self) -> np.ndarray[Any, Any]:
-        return self.mission.observation(self.sim)
+        obs = self.mission.observation(self.sim)
+        if self.start is None:
+            return obs
+        return np.concatenate([obs, np.array([self.start.time_left()], np.float32)])
 
     def info(self) -> dict[str, Any]:
         info = self.mission.info(self.sim)
         info["episode_return"] = self.episode_return
         info["termination"] = self.termination
         info["success"] = self.mission.is_success(self.termination, info["orbit"])
-        return info
+        return info if self.start is None else self.start.info(self, info)
 
     @property
     def renderer(self) -> Any:

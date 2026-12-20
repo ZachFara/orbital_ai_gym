@@ -93,32 +93,32 @@ forbidden_modules = ["orbital_gym_baselines", "scripts", "tests", "tools"]
 name = "presets and kinematics are the bottom layer"
 type = "forbidden"
 source_modules = ["orbital_gym.presets", "orbital_gym.kinematics"]
-forbidden_modules = ["orbital_gym.bodies", "orbital_gym.guidance", "orbital_gym.missions", "orbital_gym.rendering", "orbital_gym.vehicle_art", "orbital_gym.practice"]
+forbidden_modules = ["orbital_gym.bodies", "orbital_gym.guidance", "orbital_gym.missions", "orbital_gym.rendering", "orbital_gym.vehicle_art", "orbital_gym.starts"]
 
 [[tool.importlinter.contracts]]
 name = "bodies and guidance sit on presets and kinematics only"
 type = "forbidden"
 source_modules = ["orbital_gym.bodies", "orbital_gym.guidance"]
-forbidden_modules = ["orbital_gym.missions", "orbital_gym.rendering", "orbital_gym.practice"]
+forbidden_modules = ["orbital_gym.missions", "orbital_gym.rendering", "orbital_gym.starts"]
 
 [[tool.importlinter.contracts]]
 name = "missions do not import the layers above them"
 type = "forbidden"
 source_modules = ["orbital_gym.missions"]
-forbidden_modules = ["orbital_gym.env", "orbital_gym.registry", "orbital_gym.rendering", "orbital_gym.practice"]
+forbidden_modules = ["orbital_gym.env", "orbital_gym.registry", "orbital_gym.rendering", "orbital_gym.starts"]
 
 [[tool.importlinter.contracts]]
 name = "env does not import the registry (rendering only lazily, inside render)"
 type = "forbidden"
 source_modules = ["orbital_gym.env"]
-forbidden_modules = ["orbital_gym.registry", "orbital_gym.practice"]
+forbidden_modules = ["orbital_gym.registry", "orbital_gym.starts"]
 allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]
 name = "rendering is a view: duck-typed on the env, imports no mission"
 type = "forbidden"
 source_modules = ["orbital_gym.rendering", "orbital_gym.vehicle_art"]
-forbidden_modules = ["orbital_gym.missions", "orbital_gym.env", "orbital_gym.registry", "orbital_gym.practice"]
+forbidden_modules = ["orbital_gym.missions", "orbital_gym.env", "orbital_gym.registry", "orbital_gym.starts"]
 
 [[tool.importlinter.contracts]]
 name = "autopilots do not import the rl code, the start-state generator or the benchmark"

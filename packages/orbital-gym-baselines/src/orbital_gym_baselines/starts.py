@@ -1,6 +1,6 @@
 """The practice ids' start-state generator: fly the scripted orbit-first pilots
 and write the banks that `orbital_gym` ships (`orbital_gym/data/*.npz`). The
-env package only loads them (`orbital_gym.practice.load_bank`); flying the
+env package only loads them (`orbital_gym.starts.StartStates.load`); flying the
 pilots lives here, on the baselines side (decision 0011)."""
 
 from __future__ import annotations
@@ -10,7 +10,7 @@ import json
 from typing import Any
 
 import numpy as np
-from orbital_gym.practice import StateBank, state_fields
+from orbital_gym.starts import StartStates, state_fields
 
 POST_CAPTURE = ("moon_orbit", "deorbit", "pdescend")
 
@@ -24,7 +24,7 @@ def snapshot(env: Any) -> dict[str, Any]:
     return d
 
 
-def save_bank(bank: StateBank, path: str, meta: dict[str, str]) -> None:
+def save_bank(bank: StartStates, path: str, meta: dict[str, str]) -> None:
     """Write `bank` as one npz (no pickle): a column per state field, plus the
     entries' metadata, the prefix and `meta` (schema_version, env_id,
     generator_commit, ...)."""

@@ -111,7 +111,7 @@ def autopilot_policy(env: gym.Env[Any, Any], env_id: str) -> Policy:
         act.pilot = pilot  # type: ignore[attr-defined]  # for tools that read pilot.mode
         return act
 
-    expert = PILOTS[PRACTICE_MISSION[env_id]](u.env)
+    expert = PILOTS[PRACTICE_MISSION[env_id]](u)
     expert.mode = "moon_orbit"  # the pilots' name for "holding the parking orbit"
 
     def act_from_orbit(obs: np.ndarray, info: dict[str, Any]) -> np.ndarray:

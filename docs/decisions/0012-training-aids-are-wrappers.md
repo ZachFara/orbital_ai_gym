@@ -50,9 +50,9 @@ score; the aids are one recipe for solving it (decision 0011, MIT-899 slice).
   changes them in place (their observation, action semantics and reward). The
   checkpoints keep working because the wrappers rebuild their inputs.
 - Small API moves that follow: `OrbitalEnv.observation()` and `.info()` are
-  public (they were `_obs`/`_info`); `LandingEnv.reset(options={"handover":
+  public (they were `_obs`/`_info`); `reset(options={"handover":
   True})` starts the window where the vehicle is (fly_moon_policy's prefix),
-  `LandingEnv.load_entry(entry)` puts the env at a bank state (behavior
+  `LandingFromOrbit.load_entry(env, entry)` puts the env at a bank state (behavior
   cloning); `RewardConfig` and the `REFERENCE_*` constants moved from
   `rl/landing.py` to `rl/wrappers.py`.
 

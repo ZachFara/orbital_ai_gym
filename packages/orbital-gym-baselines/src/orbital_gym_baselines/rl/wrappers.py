@@ -29,7 +29,7 @@ from gymnasium import spaces
 from orbital_gym.env import OrbitalEnv
 from orbital_gym.guidance import Guidance
 from orbital_gym.missions.base import SiteMission
-from orbital_gym.practice import BankEntry, LandingEnv, LandingTask
+from orbital_gym.starts import LandingFromOrbit, StartEntry, rel_speed
 
 
 def _site_angle(env: OrbitalEnv[SiteMission]) -> float:
@@ -89,22 +89,29 @@ REWARD_SCALES: dict[str, dict[str, float]] = {
 }
 
 
-def reference_reward(task: LandingTask) -> RewardConfig:
-    """The reference reward with the scales of the task's body."""
-    return replace(REFERENCE_REWARD, **REWARD_SCALES.get(task.name, {}))
+def reference_reward(body: str) -> RewardConfig:
+    """The reference reward with the scales of the target body ("moon", "mars")."""
+    return replace(REFERENCE_REWARD, **REWARD_SCALES.get(body, {}))
 
 
-def default_reward(task: LandingTask) -> RewardConfig:
-    """Plain `RewardConfig()` with the scales of the task's body."""
-    return replace(RewardConfig(), **REWARD_SCALES.get(task.name, {}))
+def default_reward(body: str) -> RewardConfig:
+    """Plain `RewardConfig()` with the scales of the target body."""
+    return replace(RewardConfig(), **REWARD_SCALES.get(body, {}))
 
 
-def practice_env(env: gym.Env[Any, Any]) -> LandingEnv:
-    """The practice env under any wrappers."""
+def practice_env(env: gym.Env[Any, Any]) -> OrbitalEnv[SiteMission]:
+    """The practice env (an `OrbitalEnv` with a `LandingFromOrbit` start) under any wrappers."""
     u = env.unwrapped
-    if not isinstance(u, LandingEnv):
+    if not (isinstance(u, OrbitalEnv) and isinstance(u.start, LandingFromOrbit)):
         raise TypeError(f"the landing wrappers need a practice env, got {type(u).__name__}")
     return u
+
+
+def landing_start(env: gym.Env[Any, Any]) -> LandingFromOrbit:
+    """The practice env's start strategy under any wrappers."""
+    start = practice_env(env).start
+    assert isinstance(start, LandingFromOrbit)
+    return start
 
 
 class ShapedLandingReward(gym.Wrapper[Any, Any, Any, Any]):
@@ -114,19 +121,19 @@ class ShapedLandingReward(gym.Wrapper[Any, Any, Any, Any]):
 
     def __init__(self, env: gym.Env[Any, Any], reward: RewardConfig | None = None) -> None:
         super().__init__(env)
-        self.practice = practice_env(env)
-        self.rc = reward if reward is not None else reference_reward(self.practice.task)
+        self.u = practice_env(env)
+        self.rc = reward if reward is not None else reference_reward(self.u.mission.name)
         self._phi = 0.0
 
     def _guidance(self) -> Guidance:
         """The zero-effort landing instruments for the current state (one
         object serves both the observation channels and the potential)."""
-        u = self.practice.env
-        return Guidance.from_state(self.practice.body, u.state, _site_angle(u))
+        u = self.u
+        return Guidance.from_state(u.mission.target_body, u.state, _site_angle(u))
 
     def _potential(self) -> float:
-        u, rc = self.practice.env, self.rc
-        v = self.practice.rel_speed()
+        u, rc = self.u, self.rc
+        v = rel_speed(u)
         phi: float = (
             -rc.w_dist * u.mission.site_distance(u.sim) / rc.d_scale - rc.w_speed * v / rc.v_scale
         )
@@ -144,8 +151,8 @@ class ShapedLandingReward(gym.Wrapper[Any, Any, Any, Any]):
         return obs, info
 
     def step(self, action: Any) -> tuple[Any, float, bool, bool, dict[str, Any]]:
-        p, rc = self.practice, self.rc
-        u = p.env
+        u, rc = self.u, self.rc
+        body, name = u.mission.target_body, u.mission.name
         dv_before = u.sim.vehicle.dv_used
         obs, native, terminated, truncated, info = self.env.step(action)
         term = info["termination"]
@@ -161,16 +168,16 @@ class ShapedLandingReward(gym.Wrapper[Any, Any, Any, Any]):
             rc.hover_cost > 0.0
             and not done
             and not u.sim.vehicle.contact  # sitting on the legs is not hovering
-            and p.body.altitude(u.sim.vehicle.x, u.sim.vehicle.y, u.sim.time) < rc.hover_alt
+            and body.altitude(u.sim.vehicle.x, u.sim.vehicle.y, u.sim.time) < rc.hover_alt
         ):
             reward -= rc.hover_cost
         miss = u.mission.site_distance(u.sim)
-        if term == p.task.on_site:
+        if term == f"landed_{name}_site":
             reward += rc.on_site
-        elif term in p.task.soft:
+        elif term == f"landed_{name}":
             reward += rc.soft_base + rc.soft_near * math.exp(-miss / rc.soft_scale)
         elif term == "crashed":
-            f = min(1.0, p.rel_speed() / rc.crash_v_ref)
+            f = min(1.0, rel_speed(u) / rc.crash_v_ref)
             reward -= rc.crash_min + (rc.crash_max - rc.crash_min) * f
         elif done:
             reward -= rc.fail
@@ -185,13 +192,13 @@ class GuidanceChannels(gym.ObservationWrapper[Any, Any, Any]):
 
     def __init__(self, env: gym.Env[Any, Any]) -> None:
         super().__init__(env)
-        self.practice = practice_env(env)
+        self.u = practice_env(env)
         n = int(env.observation_space.shape[0]) + Guidance.N_CHANNELS  # type: ignore[index]
         self.observation_space = spaces.Box(-20.0, 20.0, (n,), np.float32)
 
     def observation(self, observation: np.ndarray[Any, Any]) -> np.ndarray[Any, Any]:
-        u = self.practice.env
-        guidance = Guidance.from_state(self.practice.body, u.state, _site_angle(u))
+        u = self.u
+        guidance = Guidance.from_state(u.mission.target_body, u.state, _site_angle(u))
         return np.concatenate([observation, guidance.channels()])
 
 
@@ -213,12 +220,12 @@ class LanderActionFrame(gym.ActionWrapper[Any, Any, Any]):
         super().__init__(env)
         if throttle_map not in ("exp", "lin"):
             raise ValueError(f"throttle_map must be 'exp' or 'lin', not {throttle_map!r}")
-        self.practice = practice_env(env)
+        self.u = practice_env(env)
         self.throttle_map = throttle_map
 
     def _body_frame(self) -> tuple[tuple[float, float], tuple[float, float]]:
-        u = self.practice.env
-        mx, my = self.practice.body.position(u.sim.time)
+        u = self.u
+        mx, my = u.mission.target_body.position(u.sim.time)
         px, py = u.sim.vehicle.x - mx, u.sim.vehicle.y - my
         d = max(1.0, math.hypot(px, py))
         ux, uy = px / d, py / d
@@ -228,7 +235,7 @@ class LanderActionFrame(gym.ActionWrapper[Any, Any, Any]):
         """Policy throttle channel -> the env's hover-relative a0."""
         if self.throttle_map == "exp":
             return float(a0)
-        u = self.practice.env
+        u = self.u
         hover = max(1e-4, u.sim.hover_throttle())
         t = hover * (1.0 + a0) if a0 <= 0.0 else hover + (1.0 - hover) * a0 * a0
         if t < 0.02 * hover:
@@ -241,16 +248,16 @@ class LanderActionFrame(gym.ActionWrapper[Any, Any, Any]):
         up, east = self._body_frame()
         wx = a[1] * up[0] + a[2] * east[0]
         wy = a[1] * up[1] + a[2] * east[1]
-        sim = self.practice.env.sim
+        sim = self.u.sim
         pu, pe = sim.local_frame()[0:2], sim.local_frame()[2:4]
         return np.array([a[0], wx * pu[0] + wy * pu[1], wx * pe[0] + wy * pe[1]], dtype=np.float32)
 
-    def expert_action(self, entry: BankEntry) -> np.ndarray[Any, Any]:
+    def expert_action(self, entry: StartEntry) -> np.ndarray[Any, Any]:
         """The expert's action at a bank state, expressed in THIS frame (and
         throttle map). The env must currently hold that state (call right
-        after `LandingEnv.load_entry`)."""
+        after `LandingFromOrbit.load_entry`)."""
         a = np.asarray(entry.act, dtype=np.float64)
-        u = self.practice.env
+        u = self.u
         hover = max(1e-4, u.sim.hover_throttle())
         thr = 0.0 if a[0] <= -0.98 else min(1.0, hover * math.exp(a[0] * u.HOVER_K))
         if self.throttle_map == "exp":
@@ -266,6 +273,29 @@ class LanderActionFrame(gym.ActionWrapper[Any, Any, Any]):
             [np.clip(a0, -1, 1), wx * up[0] + wy * up[1], wx * east[0] + wy * east[1]],
             dtype=np.float32,
         )
+
+
+class PracticeControls(gym.Wrapper[Any, Any, Any, Any]):
+    """The trainer's curriculum knobs on a practice env (reached through
+    `env_method`): the start's `level` and a rule slack."""
+
+    def __init__(self, env: gym.Env[Any, Any]) -> None:
+        super().__init__(env)
+        self.u = practice_env(env)
+        self._rules = self.u.sim.touchdown  # the task's own landing rules
+
+    def set_level(self, level: float) -> None:
+        landing_start(self).set_level(level)
+
+    def set_rule_slack(self, slack: float) -> None:
+        """Loosen the touchdown limits by `slack` m/s (vertical and horizontal) for
+        training: a rule curriculum. No-op for a task without landing legs."""
+        if self._rules is not None:
+            self.u.sim.touchdown = replace(
+                self._rules,
+                max_vertical=self._rules.max_vertical + slack,
+                max_horizontal=self._rules.max_horizontal + slack,
+            )
 
 
 def reference_recipe(
@@ -293,7 +323,7 @@ def current_obs(env: gym.Env[Any, Any]) -> np.ndarray[Any, Any]:
     while isinstance(e, gym.Wrapper):
         chain.append(e)
         e = e.env
-    obs: np.ndarray[Any, Any] = practice_env(env).observe()
+    obs: np.ndarray[Any, Any] = practice_env(env).observation()
     for w in reversed(chain):
         if isinstance(w, gym.ObservationWrapper):
             obs = w.observation(obs)
