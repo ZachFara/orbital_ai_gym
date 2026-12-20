@@ -45,3 +45,19 @@ def test_phase_obs_flies_a_policy_trained_with_the_phase_channels() -> None:
     plain = make_env(mars, aids=True).observation_space.shape
     phase = make_env(mars, aids=True, phase_obs=True).observation_space.shape
     assert plain == (52,) and phase == (56,)
+
+
+def test_replace_table_keeps_hand_added_rows() -> None:
+    from orbital_gym_baselines.benchmark import TABLE_END, TABLE_START, replace_table
+
+    hdr = "| env | policy |\n|---|---|\n"
+    a, b = "orbital_gym/TwoStageToOrbit-v0", "orbital_gym/ToMoon-v0"
+    old = f"{TABLE_START}\n{hdr}| `{a}` | random | old |\n| `{a}` | sac (best) | hand |\n| `{b}` | random | old |\n{TABLE_END}"
+    new = f"{hdr}| `{a}` | random | new |\n| `{a}` | ppo | new |\n| `{b}` | random | new |"
+    rows = replace_table(old, new).splitlines()[3:-1]
+    assert rows == [
+        f"| `{a}` | random | new |",
+        f"| `{a}` | ppo | new |",
+        f"| `{a}` | sac (best) | hand |",
+        f"| `{b}` | random | new |",
+    ]

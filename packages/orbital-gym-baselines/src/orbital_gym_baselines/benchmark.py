@@ -131,7 +131,9 @@ def autopilot_policy(env: gym.Env[Any, Any], env_id: str) -> Policy:
 def sb3_policy(algo: str, path: str) -> Policy:
     import stable_baselines3 as sb3
 
-    model = getattr(sb3, algo.upper()).load(path, device="cpu")
+    from .rl.hub import resolve_lander
+
+    model = getattr(sb3, algo.upper()).load(resolve_lander(path), device="cpu")  # path or hf://
 
     def act(obs: np.ndarray, info: dict[str, Any]) -> np.ndarray:
         action, _ = model.predict(obs, deterministic=True)
@@ -303,9 +305,29 @@ TABLE_START, TABLE_END = "<!-- benchmark:start -->", "<!-- benchmark:end -->"
 
 
 def replace_table(text: str, markdown: str) -> str:
-    """`text` with the block between the benchmark markers replaced by `markdown`."""
+    """`text` with the block between the benchmark markers replaced by `markdown`. Rows already in
+    the block that `markdown` has no (env, policy) for (hand-added ones) are kept, in protocol order."""
     head, sep, rest = text.partition(TABLE_START)
-    _, end, tail = rest.partition(TABLE_END)
+    old, end, tail = rest.partition(TABLE_END)
     if not (sep and end):
         raise ValueError(f"no {TABLE_START} ... {TABLE_END} block")
-    return f"{head}{TABLE_START}\n{markdown}\n{TABLE_END}{tail}"
+
+    def key(line: str) -> tuple[str, str]:
+        cells = line.split("|")
+        return cells[1].strip().strip("`"), cells[2].strip()
+
+    new_lines = markdown.splitlines()
+    owned = {key(line) for line in new_lines[2:]}
+    kept = [ln for ln in old.splitlines() if ln.startswith("| `") and key(ln) not in owned]
+    ids, pols = list(ENV_IDS), list(POLICIES)
+
+    def order(line: str) -> tuple[int, int]:
+        env_id, policy = key(line)
+        return (
+            ids.index(env_id) if env_id in ids else len(ids),
+            pols.index(policy) if policy in pols else len(pols),
+        )
+
+    rows = sorted([*new_lines[2:], *kept], key=order)  # stable: ties keep their order
+    body = "\n".join([*new_lines[:2], *rows])
+    return f"{head}{TABLE_START}\n{body}\n{TABLE_END}{tail}"

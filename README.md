@@ -107,6 +107,7 @@ Regenerate with `python scripts/benchmark.py --update README.md docs/benchmark.m
 | `orbital_gym/ToMoon-v1` | autopilot | 8 | 88% | 3032 | 8448 | 5620 | landed_moon_site 7, landed_moon 1 |
 | `orbital_gym/MoonLandingFromOrbit-v0` | random | 16 | 0% | -143 | 9552 | 711 | crashed 9, window_limit 4, escaped 3 |
 | `orbital_gym/MoonLandingFromOrbit-v0` | autopilot | 16 | 81% | 493 | 8431 | 727 | landed_moon_site 13, landed_moon 3 |
+| `orbital_gym/MoonLandingFromOrbit-v0` | ppo | 16 | 100% | 541 | 7993 | 639 | landed_moon_site 16 |
 | `orbital_gym/MoonLandingFromOrbit-v0` | sac (best) | 16 | 0% | -47 | 7444 | 216 | crashed 14, landed_moon 2 |
 | `orbital_gym/MoonLandingFromOrbit-v0` | sac (final) | 16 | 0% | -312 | 9149 | 1595 | window_limit 12, crashed 2, escaped 2 |
 | `orbital_gym/MoonLandingFromOrbit-v0` | td3 (best) | 16 | 44% | 357 | 8710 | 231 | landed_moon 8, landed_moon_site 7, crashed 1 |
@@ -115,6 +116,7 @@ Regenerate with `python scripts/benchmark.py --update README.md docs/benchmark.m
 | `orbital_gym/MarsLandingFromOrbit-v0` | autopilot | 16 | 100% | 509 | 8606 | 2761 | landed_mars_site 16 |
 | `orbital_gym/MoonLandingFromOrbit-v1` | random | 16 | 0% | -143 | 9546 | 711 | crashed 9, window_limit 4, escaped 3 |
 | `orbital_gym/MoonLandingFromOrbit-v1` | autopilot | 16 | 81% | 493 | 8435 | 733 | landed_moon_site 13, landed_moon 3 |
+| `orbital_gym/MoonLandingFromOrbit-v1` | ppo | 16 | 100% | 541 | 9997 | 993 | landed_moon_site 16 |
 <!-- benchmark:end -->
 
 **SAC and TD3 rows (MIT-922).** One 2M-step run per env and algorithm (`scripts/train_offpolicy.py`), scored on the same
@@ -124,8 +126,8 @@ orbit: SAC 600k steps by return, TD3 1.6M by success), `final` the 2M-step weigh
 runs (policy label `sac (best)` etc.); `--update` rewrites the whole block and drops them. Details: [EXPERIMENTS.md](EXPERIMENTS.md).
 
 Read the rows as the state of the ladder, not a leaderboard. The Mars pilot lands on its 20 km
-site (the MIT-988 deorbit-lead fix; it was ~100 km off). The moon pilot lands on the site 7 of 8 times from the pad; the trained moon policy lands 16 of 16 from orbit (the ppo row
-needs the reference checkpoint, which is not shipped).
+site (the MIT-988 deorbit-lead fix; it was ~100 km off). The moon pilot lands on the site 7 of 8 times from the pad; the trained moon policy lands 16 of 16 from orbit (the ppo rows).
+PPO checkpoints: v0 `ppo-zem-v15-polish/best_100pct.zip`, v1 `ppo-v1-legs-ft2/best.zip`, local for now (`hf://` once MIT-914 uploads them).
 
 ## Web demo and leaderboard
 
