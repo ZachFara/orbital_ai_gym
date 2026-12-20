@@ -79,6 +79,11 @@ Tool versions and the dev extra are in `pyproject.toml`.
   (`orbital_gym/autopilots/base.py`); `tests/test_pilot_fingerprints.py`
   pins every flight exactly, so a pilot change must update those numbers on
   purpose in the same PR.
+- `tests/test_parity.py` pins every env's trajectory and autopilot rows
+  (`tests/golden/`). A change that moves them is deliberate: run
+  `python tools/update_goldens.py` and explain the diff in the PR. Slow
+  cases run under `make parity` (CI runs it too); the reference-PPO check
+  reads `$ORBITAL_MODELS_DIR` (default `models/`) and skips without it.
 - Physics code uses mathematical names (`R`, `E`, `H`); ruff's naming rules
   for those are off on purpose.
 - The experiment store (`mlflow.db`, `mlruns/`), checkpoints (`models/`) and
