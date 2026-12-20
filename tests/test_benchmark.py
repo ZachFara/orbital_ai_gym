@@ -28,3 +28,10 @@ def test_autopilot_rows_land_and_random_rows_do_not() -> None:
     assert run("orbital_gym/ToMoon-v0", "ppo") is None  # no model given: no row
     md = table([pad, moon, rnd])
     assert md.count("\n") == 4 and "`orbital_gym/OrbitAndReturn-v0` | autopilot | 1 | 100%" in md
+
+
+def test_replace_table_swaps_only_the_marked_block() -> None:
+    from orbital_gym_baselines.benchmark import TABLE_END, TABLE_START, replace_table
+
+    text = f"before\n{TABLE_START}\nold\n{TABLE_END}\nafter\n"
+    assert replace_table(text, "new") == f"before\n{TABLE_START}\nnew\n{TABLE_END}\nafter\n"

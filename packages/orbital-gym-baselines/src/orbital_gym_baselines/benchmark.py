@@ -278,3 +278,15 @@ def table(rows: Iterable[Row]) -> str:
             f"{r.dv_used:.0f} | {r.steps:.0f} | {outcomes} |"
         )
     return "\n".join(lines)
+
+
+TABLE_START, TABLE_END = "<!-- benchmark:start -->", "<!-- benchmark:end -->"
+
+
+def replace_table(text: str, markdown: str) -> str:
+    """`text` with the block between the benchmark markers replaced by `markdown`."""
+    head, sep, rest = text.partition(TABLE_START)
+    _, end, tail = rest.partition(TABLE_END)
+    if not (sep and end):
+        raise ValueError(f"no {TABLE_START} ... {TABLE_END} block")
+    return f"{head}{TABLE_START}\n{markdown}\n{TABLE_END}{tail}"

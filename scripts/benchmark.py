@@ -5,6 +5,7 @@ policy, the scripted autopilot and (where a model is given) a trained PPO.
     python scripts/benchmark.py --ppo orbital_gym/MoonLandingFromOrbit-v0=models/ppo-zem-v15-polish/best_100pct.zip
     python scripts/benchmark.py --envs orbital_gym/ToMoon-v0 orbital_gym/ToMars-v0 --episodes 4
     python scripts/benchmark.py --record docs/media                # a GIF per (env, baseline)
+    python scripts/benchmark.py --update README.md docs/benchmark.md   # refresh the tables in place
 
 The protocol (fixed sites and seeds per env) is `orbital_gym_baselines.benchmark`.
 """
@@ -18,7 +19,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import orbital_gym  # noqa: F401  (registers the ids)
-from orbital_gym_baselines.benchmark import ENV_IDS, POLICIES, Row, run, table
+from orbital_gym_baselines.benchmark import ENV_IDS, POLICIES, Row, replace_table, run, table
 
 
 def main() -> None:
@@ -35,6 +36,13 @@ def main() -> None:
         "--record", default=None, help="directory for a GIF of the first episode of each row"
     )
     ap.add_argument("--out", default=None, help="also write the table to this file")
+    ap.add_argument(
+        "--update",
+        nargs="+",
+        default=[],
+        metavar="FILE",
+        help="replace the block between the benchmark markers in these Markdown files",
+    )
     args = ap.parse_args()
     models = dict(item.split("=", 1) for item in args.ppo)
     rows: list[Row] = []
@@ -61,6 +69,11 @@ def main() -> None:
     if args.out:
         with open(args.out, "w") as f:
             f.write(md + "\n")
+    for path in args.update:
+        with open(path) as f:
+            text = f.read()
+        with open(path, "w") as f:
+            f.write(replace_table(text, md))
 
 
 if __name__ == "__main__":

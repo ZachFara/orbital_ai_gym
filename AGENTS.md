@@ -77,7 +77,8 @@ Tool versions and the dev extra are in `pyproject.toml`.
 - Under the v1 landing rules (`touchdown=TouchdownRules()`) a landing is a
   5 s hold on the legs; the pilots sit still when `info["contact"]` is set.
   Contact is checked per physics substep (decision 0010).
-- The README benchmark table is the output of `python scripts/benchmark.py`
+- The benchmark table (README.md, docs/benchmark.md) is the output of
+  `python scripts/benchmark.py --update README.md docs/benchmark.md`
   (decision 0009). A change that moves a row ships with the regenerated
   table.
 - A mission never integrates anything and never writes Simulation state
