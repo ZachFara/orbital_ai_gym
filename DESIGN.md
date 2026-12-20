@@ -14,7 +14,52 @@ environments as a pip package people can practice RL on, and the evidence
 experiments) that the ladder is solvable. The physics is deliberately
 simple so the learning problem stays about orbital mechanics.
 
-## Layers and module boundaries
+## Target architecture (v1.0, decision 0011)
+
+This is where M2 (MIT-895 to MIT-902) takes the code. Until those tickets
+land, the "Layers" and "Core objects" sections below describe what exists
+now. Where the two differ, this section is the target.
+
+One repository publishes two packages:
+
+```
+orbital-gym (import orbital_gym): the environments; depends on gymnasium + numpy, extra render = pygame
+  presets, kinematics, touchdown   plain data and pure functions (unchanged)
+  bodies, guidance                 CelestialBody on rails; zero-effort landing instruments (unchanged)
+  state.py       FlightState       frozen public snapshot of one step, exposed as env.state
+  simulation.py  Simulation        physics: gravity from a body list, thrust, drag, staging,
+                                   debris, v1 leg contact, escape guard; VehicleState is its state
+  missions/      Mission + one subclass per mission (OrbitMission, ReturnMission,
+                 MoonMission, MarsMission over SiteMission): phases, reward,
+                 termination, success, observation, info. LandingFromOrbit + StartStates:
+                 practice start states loaded from shipped data files (data/*.npz)
+  env.py         OrbitalEnv(gym.Env) composes one Simulation and one Mission
+  registry.py    one factory per registered id (same kwargs as today) + register()
+  rendering.py   Renderer: draws (Simulation config, FlightState, info, trail)
+
+orbital-gym-baselines (import orbital_gym_baselines): the solvers; depends on orbital-gym
+  autopilots/    scripted pilots and Lambert
+  rl/            training-aid wrappers (reference_recipe), PPO trainer
+  starts.py      flies the pilots to generate orbital_gym's start-state data
+  benchmark.py   the decision-0009 protocol
+```
+
+Rules:
+
+- `orbital_gym` never imports `orbital_gym_baselines`. Solvers read the env
+  only through `env.state`, `info`, and public configuration (`env.sim`,
+  `env.mission`).
+- Composition, not hooks: missions do not subclass the physics. Mission
+  subclasses share a base for genuinely shared rules (the launch panel, the
+  ascent reward, the orbit-hold phase).
+- Registered ids stay immutable benchmarks (decision 0006). A factory
+  reproduces each id exactly, and the parity gate (`tests/test_parity.py`)
+  proves it at every step of the refactor.
+
+Decision 0011 has the class interfaces, the FlightState fields, the import
+contracts and the ticket-by-ticket sequencing.
+
+## Layers and module boundaries (current)
 
 Dependencies point downward only. Each layer may import the layers below
 it and nothing above it.
@@ -52,7 +97,7 @@ Rules the import checker enforces:
 
 All of these are enforced by import-linter contracts in `pyproject.toml`.
 
-## Core objects
+## Core objects (current; see the target above)
 
 - **Presets** (`Planet`, `Moon`, `Star`, `OrbitingBody`, `StarSystem`,
   `Stage`, `Rocket`): frozen dataclasses, SI units, no behaviour beyond
@@ -102,6 +147,10 @@ missions would multiply. The intended shape:
   probe evaluator and the experiment logger are already separate classes;
   the remaining `main()` logic should become a `TrainingRun` object so the
   CLI is a thin parser.
+- **Simulation / Mission / OrbitalEnv / FlightState** (decision 0011,
+  MIT-895 to MIT-897): physics separated from mission rules, and one public
+  state snapshot for the renderer and the pilots. This replaces the
+  `TwoStageToOrbitEnv` hook hierarchy.
 - Rules of thumb: a class per thing with state and behaviour; dataclasses
   for plain data; no abstraction before the second concrete use; no
   configuration nobody sets.
