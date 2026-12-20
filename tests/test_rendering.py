@@ -9,9 +9,8 @@ from typing import Any
 
 import numpy as np
 import pytest
-
-from orbital_gym.autopilots import MarsAutopilot, MoonAutopilot
 from orbital_gym.registry import orbit_and_return, to_mars, to_moon
+from orbital_gym_baselines.autopilots import MarsAutopilot, MoonAutopilot
 
 W, H = 960, 720
 
@@ -238,7 +237,7 @@ def test_wayfinding_points_at_the_site_and_marks_the_predicted_touchdown() -> No
 
 
 def test_return_flight_points_at_the_pad_dims_the_old_trail_and_glows_on_reentry() -> None:
-    from orbital_gym.autopilots import ReturnAutopilot
+    from orbital_gym_baselines.autopilots import ReturnAutopilot
 
     env: Any = orbit_and_return(render_mode="rgb_array")
     env.reset(seed=0)
@@ -279,7 +278,6 @@ def test_number_formatting_never_shows_a_negative_zero() -> None:
 
 def test_labels_are_nudged_clear_of_each_other_or_skipped() -> None:
     import pygame
-
     from orbital_gym.rendering import _free_spot
 
     taken = [pygame.Rect(0, 0, 100, 20)]

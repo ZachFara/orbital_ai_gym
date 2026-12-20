@@ -3,8 +3,8 @@ import math
 import gymnasium as gym
 import numpy as np
 import pytest
-
 from orbital_gym.registry import to_mars
+
 from tests.helpers import teleport
 
 IDLE = np.array([-1.0, 0.0, 0.0], dtype=np.float32)  # throttle 0, hold attitude
@@ -127,7 +127,7 @@ def test_mars_autopilot_lands_softly_on_the_target():
     ahead departure through the star's tide, Lambert midcourse corrections,
     capture into a parking orbit, deorbit and powered descent. It lands soft,
     well off the site -- putting it on the site is the learning problem."""
-    from orbital_gym.autopilots import MarsAutopilot
+    from orbital_gym_baselines.autopilots import MarsAutopilot
 
     env = to_mars()
     _obs, info = env.reset()

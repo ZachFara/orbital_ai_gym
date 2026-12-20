@@ -8,9 +8,9 @@ from typing import Any
 
 import numpy as np
 import pytest
-
 from orbital_gym.guidance import Guidance, conic_impact
 from orbital_gym.registry import to_moon
+
 from tests.helpers import teleport
 
 OFF = np.array([-1.0, 0.0, 0.0], dtype=np.float32)

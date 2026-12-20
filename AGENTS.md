@@ -25,7 +25,8 @@ rl → scripts. See `DESIGN.md`.
 ## Directory layout
 
 ```
-orbital_gym/            the package (presets.py, simulation.py, env.py, registry.py, missions/, rendering.py, autopilots/, rl/)
+packages/orbital-gym/src/orbital_gym/   the env package (presets, simulation, env, registry, practice, missions/, rendering)
+packages/orbital-gym-baselines/src/orbital_gym_baselines/   autopilots/, rl/ (wrappers, trainer), benchmark, starts
 scripts/                command-line entry points: train, fly, evaluate, autopilot demo, explog
 tests/                  pytest suite (smoke test + one module per mission + rl)
 tools/                  repository tooling run by `make check` (layout, commit-msg)
@@ -61,7 +62,7 @@ Tool versions and the dev extra are in `pyproject.toml`.
 - The env's hover-relative throttle (`hover_control=True`) maps `a0` through
   `hover * exp(3 a0)`; `a0 <= -0.98` is engine-off. Policies with an
   unbounded Gaussian mean get trapped at "off"; the trainer bounds the mean.
-- `orbital_gym.rl.trainer.TrainConfig` IS the reference recipe: change a
+- `orbital_gym_baselines.rl.trainer.TrainConfig` IS the reference recipe: change a
   default only with a run in `EXPERIMENTS.md` that beats it. The CLI flags
   of `scripts/train_moon_rl.py` are generated from its fields.
 - Registered env ids are immutable benchmarks (decision 0006). New rules
@@ -82,7 +83,7 @@ Tool versions and the dev extra are in `pyproject.toml`.
   does ~1 km/s of work during the climb-out. The Mars pilot plans departure
   by simulating the full force model ahead.
 - The scripted pilots are mode machines on the `Pilot` base
-  (`orbital_gym/autopilots/base.py`); `tests/test_pilot_fingerprints.py`
+  (`orbital_gym_baselines/autopilots/base.py`); `tests/test_pilot_fingerprints.py`
   pins every flight exactly, so a pilot change must update those numbers on
   purpose in the same PR.
 - `tests/test_parity.py` pins every env's trajectory and autopilot rows
@@ -90,7 +91,7 @@ Tool versions and the dev extra are in `pyproject.toml`.
   `python tools/update_goldens.py` and explain the diff in the PR. Slow
   cases run under `make parity` (CI runs it too); the reference-PPO check
   reads `$ORBITAL_MODELS_DIR` (default `models/`) and skips without it. Goldens record the platform that made them. The practice ids'
-  start states are shipped data (`orbital_gym/data/*.npz`, made by
+  start states are shipped data (`packages/orbital-gym/src/orbital_gym/data/*.npz`, made by
   `scripts/build_start_states.py`), so they compare strictly everywhere.
 - Physics code uses mathematical names (`R`, `E`, `H`); ruff's naming rules
   for those are off on purpose.

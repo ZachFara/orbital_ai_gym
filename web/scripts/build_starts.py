@@ -1,4 +1,4 @@
-"""Convert the practice start-state banks (orbital_gym/data/*_starts.npz) into the compact files the web port loads.
+"""Convert the practice start-state banks (packages/orbital-gym/src/orbital_gym/data/*_starts.npz) into the compact files the web port loads.
 
 Run: python web/scripts/build_starts.py (reads orbital_gym/data, or $ORBITAL_STARTS_DIR) (needs numpy only). Output: web/data/<name>.bin.gz.
 
@@ -18,7 +18,7 @@ from pathlib import Path
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
-SRC = Path(os.environ.get("ORBITAL_STARTS_DIR", ROOT / "orbital_gym" / "data"))
+SRC = Path(os.environ.get("ORBITAL_STARTS_DIR", ROOT / "packages" / "orbital-gym" / "src" / "orbital_gym" / "data"))
 OUT = Path(__file__).resolve().parents[1] / "data"
 BANKS = ["moon_v0", "moon_v1", "mars_v0"]
 # python snapshot key -> column name in the web port

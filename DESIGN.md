@@ -61,41 +61,43 @@ contracts and the ticket-by-ticket sequencing.
 
 ## Layers and module boundaries (current)
 
-Dependencies point downward only. Each layer may import the layers below
-it and nothing above it.
+Two packages in one repository (a uv workspace; `packages/orbital-gym/src/`
+and `packages/orbital-gym-baselines/src/`). Dependencies point downward only.
+Each layer may import the layers below it and nothing above it.
 
 ```
-scripts/            command-line entry points (train, fly, evaluate, log)
-orbital_gym/rl/     RL task definitions on top of missions: start-state
-                    banks, curricula, action-frame adapters, shaping
-orbital_gym/autopilots/   scripted reference pilots (one class per mission)
-orbital_gym/rendering.py  the pygame view; reads env state, imports nothing
+scripts/                  command-line entry points (train, fly, evaluate, log)
+orbital_gym_baselines/    the solvers; depends on orbital-gym
+  benchmark.py            the decision-0009 protocol
+  rl/trainer.py           PPO trainer, curriculum, behavior cloning
+  rl/wrappers.py          the training aids (decision 0012), reference_recipe
+  starts.py               flies the pilots to write the practice start states
+  autopilots/             scripted reference pilots (one class per mission)
+orbital_gym/              the environments; gymnasium + numpy only
+  registry.py, practice.py  the registered ids; the practice ids (native task,
+                          shipped start states in data/*.npz)
+  rendering.py            the pygame view; reads env state, imports nothing
                           from missions (duck-typed on the env)
-orbital_gym/missions/     the environments: physics, reward, termination
-orbital_gym/guidance.py   Guidance: zero-effort landing instruments for a
-                          body and a rocket state (conic impact, miss, stop
-                          ratio), used by the RL observation and potential
-orbital_gym/bodies.py     CelestialBody / CircularRails: moons, planets, stars
-                          on rails (position, gravity, atmosphere, SOI,
-                          elements, impact predictor)
-orbital_gym/kinematics.py pure two-body functions
-orbital_gym/presets.py    plain dataclasses: planets, moons, stars, rockets
+  env.py                  OrbitalEnv
+  missions/               the rules: reward, termination, observation, info
+  simulation.py, state.py physics; the frozen public FlightState
+  guidance.py             Guidance: zero-effort landing instruments
+  bodies.py               CelestialBody / CircularRails on rails
+  kinematics.py, presets.py, touchdown.py   pure functions and plain data
 ```
 
-Rules the import checker enforces:
+Rules the import checker enforces (contracts in `pyproject.toml`):
 
+- `orbital_gym` never imports `orbital_gym_baselines`, `scripts`, `tests` or
+  `tools`. CI installs only the `orbital-gym` wheel in a clean venv and runs
+  every id for 10 steps (`make wheels`).
 - `orbital_gym.presets` and `orbital_gym.kinematics` import nothing else
-  from the package; `orbital_gym.bodies` and `orbital_gym.guidance` import
-  only those (guidance also bodies).
-- `orbital_gym.missions` imports `presets`, `kinematics`, `bodies` (and
-  `rendering` lazily, inside `render()`, which is the Gymnasium convention).
-- `orbital_gym.rendering` imports only `presets`; it reads the env's
-  `bodies` list through the `CelestialBody` interface.
-- `orbital_gym.autopilots` imports `missions` and `presets`.
-- `orbital_gym.rl` imports `missions`, `autopilots`, `presets`.
-- Nothing inside `orbital_gym` imports `scripts` or `tests`.
-
-All of these are enforced by import-linter contracts in `pyproject.toml`.
+  from the package; `bodies` and `guidance` import only those.
+- `orbital_gym.missions` does not import `env`, `registry`, `rendering` or
+  `practice`; `env` does not import `registry` or `practice`.
+- `orbital_gym.rendering` imports no mission, env, registry or practice.
+- `orbital_gym_baselines.autopilots` does not import `rl`, `starts` or
+  `benchmark`.
 
 Surface relief (`terrain.py`, the same maths as `web/src/render/terrain.ts`) is
 seeded per body and **visual only**: the physics surface stays a sphere, and
@@ -126,10 +128,10 @@ cannot mislead a landing.
   returning actions in the env's action space. They are proofs of
   solvability and generators of start states; they are never required at
   test time by a learned policy.
-- **RL tasks** (`orbital_gym.rl`): a task wraps a mission env with a
-  start-state distribution (a bank of expert states plus a curriculum
-  level), an action-frame adapter, zero-effort guidance channels and a
-  shaped training reward, while reporting the mission's native score.
+- **Practice ids** (`orbital_gym.practice`): a mission's landing leg as the
+  native task, from shipped start states with a curriculum level. The training
+  aids (action-frame adapter, guidance channels, shaped reward) are wrappers in
+  `orbital_gym_baselines.rl.wrappers` (decision 0012).
 - **Experiment log**: every training run is an MLflow run with
   hypothesis, outcome and diagnosis tags, mirrored into `EXPERIMENTS.md`.
 

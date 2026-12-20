@@ -298,16 +298,16 @@ register(
 # expert state. The wrapper enforces its own step window.
 register(
     id="MoonLandingFromOrbit-v0",
-    entry_point="orbital_gym.rl.landing:MoonLandingFromOrbit",
+    entry_point="orbital_gym.practice:MoonLandingFromOrbit",
     max_episode_steps=None,
 )
 register(
     id="MarsLandingFromOrbit-v0",
-    entry_point="orbital_gym.rl.landing:MarsLandingFromOrbit",
+    entry_point="orbital_gym.practice:MarsLandingFromOrbit",
     max_episode_steps=None,
 )
 register(
     id="MoonLandingFromOrbit-v1",
-    entry_point="orbital_gym.rl.landing:MoonLandingFromOrbitV1",
+    entry_point="orbital_gym.practice:MoonLandingFromOrbitV1",
     max_episode_steps=None,
 )

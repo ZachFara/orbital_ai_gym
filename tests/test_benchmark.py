@@ -4,7 +4,7 @@ and the autopilot rows are what the pilots are known to do."""
 from __future__ import annotations
 
 import orbital_gym  # noqa: F401
-from orbital_gym.benchmark import ENV_IDS, protocol, run, table
+from orbital_gym_baselines.benchmark import ENV_IDS, protocol, run, table
 
 
 def test_protocol_is_fixed_and_distinct_per_env() -> None:

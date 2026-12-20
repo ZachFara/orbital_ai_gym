@@ -32,7 +32,7 @@ The pygbag spike (MIT-908) is removed; decision 0013 keeps the record.
 
 ## Practice start states and the RNG
 
-- **Banks.** `data/{moon_v0,moon_v1,mars_v0}.bin.gz` are made from `orbital_gym/data/*_starts.npz` by
+- **Banks.** `data/{moon_v0,moon_v1,mars_v0}.bin.gz` are made from `packages/orbital-gym/src/orbital_gym/data/*_starts.npz` by
   `python web/scripts/build_starts.py` (numpy only; layout in the script). Only what a reset reads is kept,
   as float64 columns, constant columns stored once. Sizes (raw / gzip): moon_v0 1.10 MB / 316 KB, moon_v1
   1.34 MB / 324 KB, mars_v0 4.05 MB / 1.03 MB; the npz originals are 580 KB, 589 KB, 1.85 MB. `parseBank`

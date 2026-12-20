@@ -10,8 +10,8 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
+from orbital_gym_baselines.benchmark import ENV_IDS
 
-from orbital_gym.benchmark import ENV_IDS
 from tests import parity
 from tests.parity import diff, report
 

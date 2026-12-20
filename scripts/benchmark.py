@@ -6,7 +6,7 @@ policy, the scripted autopilot and (where a model is given) a trained PPO.
     python scripts/benchmark.py --envs ToMoon-v0 ToMars-v0 --episodes 4
     python scripts/benchmark.py --record docs/media                # a GIF per (env, baseline)
 
-The protocol (fixed sites and seeds per env) is `orbital_gym.benchmark`.
+The protocol (fixed sites and seeds per env) is `orbital_gym_baselines.benchmark`.
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import orbital_gym  # noqa: F401  (registers the ids)
-from orbital_gym.benchmark import ENV_IDS, POLICIES, Row, run, table
+from orbital_gym_baselines.benchmark import ENV_IDS, POLICIES, Row, run, table
 
 
 def main() -> None:

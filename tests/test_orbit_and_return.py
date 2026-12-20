@@ -5,8 +5,8 @@ import gymnasium as gym
 import numpy as np
 import pytest
 from gymnasium.utils.env_checker import check_env
-
 from orbital_gym.registry import orbit_and_return
+
 from tests.helpers import teleport
 
 IDLE = np.array([-1.0, 0.0, 0.0], dtype=np.float32)  # throttle 0, hold attitude

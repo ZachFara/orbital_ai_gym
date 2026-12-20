@@ -15,9 +15,8 @@ from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
-
-from ..env import OrbitalEnv
-from ..kinematics import wrap_pi as _wrap_pi
+from orbital_gym.env import OrbitalEnv
+from orbital_gym.kinematics import wrap_pi as _wrap_pi
 
 
 def throttle_action(env: OrbitalEnv, throttle: float) -> float:

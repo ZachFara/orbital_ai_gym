@@ -14,7 +14,7 @@ import torch as th
 from stable_baselines3 import PPO
 
 import orbital_gym  # noqa: F401  (registers the ids)
-from orbital_gym.rl.wrappers import reference_recipe
+from orbital_gym_baselines.rl.wrappers import reference_recipe
 
 tag, ckpt = sys.argv[1], sys.argv[2]
 env_id = f"MoonLandingFromOrbit-{tag}"

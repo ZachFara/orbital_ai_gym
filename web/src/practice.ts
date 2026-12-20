@@ -1,11 +1,11 @@
 /**
  * The practice ids MoonLandingFromOrbit-v0/-v1 and MarsLandingFromOrbit-v0: a powered landing from a parking
- * orbit, started from shipped expert states (port of orbital_gym/rl/landing.py: LandingEnv, FromOrbit). The
+ * orbit, started from shipped expert states (port of orbital_gym/practice.py: LandingEnv, FromOrbit). The
  * ids are the native task (decision 0012): the mission's observation plus the window left, its action, its
  * reward; the training aids are in recipe.ts.
  *
  * Reset picks a start state with numpy's RNG (see rng.ts), so a seed gives the same episode as Python. The
- * start-state banks are web/data/*.bin.gz, made from orbital_gym/data/*.npz by web/scripts/build_starts.py.
+ * start-state banks are web/data/*.bin.gz, made from packages/orbital-gym/src/orbital_gym/data/*.npz by web/scripts/build_starts.py.
  */
 
 import type { EnvState, Env, StepResult } from "./env";

@@ -27,10 +27,9 @@ os.environ.setdefault("SDL_VIDEODRIVER", "dummy")  # headless; must precede pyga
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import numpy as np
-from PIL import Image, ImageDraw
-
 import orbital_gym  # noqa: F401  (registers the ids)
-from orbital_gym.benchmark import ENV_IDS, make_env, make_policy
+from orbital_gym_baselines.benchmark import ENV_IDS, make_env, make_policy
+from PIL import Image, ImageDraw
 
 TAIL_STRIDE = 4  # keep every 4th frame of the tail
 THUMB_W = 400

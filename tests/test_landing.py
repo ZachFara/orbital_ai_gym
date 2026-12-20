@@ -10,9 +10,8 @@ from typing import Any
 import gymnasium as gym
 import numpy as np
 import pytest
-
-from orbital_gym.rl.landing import MARS_TASK, MOON_TASK, MarsLandingFromOrbit, MoonLandingFromOrbit
-from orbital_gym.rl.wrappers import (
+from orbital_gym.practice import MARS_TASK, MOON_TASK, MarsLandingFromOrbit, MoonLandingFromOrbit
+from orbital_gym_baselines.rl.wrappers import (
     REFERENCE_REWARD,
     RewardConfig,
     default_reward,
@@ -37,7 +36,7 @@ def test_practice_envs_run_without_the_autopilots() -> None:
 import sys
 class Block:
     def find_spec(self, name, path=None, target=None):
-        if name == "orbital_gym.autopilots" or name.startswith("orbital_gym.autopilots."):
+        if name == "orbital_gym_baselines.autopilots" or name.startswith("orbital_gym_baselines.autopilots."):
             raise ImportError("blocked: " + name)
 sys.meta_path.insert(0, Block())
 import gymnasium as gym, numpy as np, orbital_gym
@@ -46,7 +45,7 @@ for env_id in ("MoonLandingFromOrbit-v0", "MoonLandingFromOrbit-v1", "MarsLandin
     env.reset(seed=0)
     for _ in range(5):
         env.step(np.zeros(3, np.float32))
-assert "orbital_gym.autopilots" not in sys.modules
+assert "orbital_gym_baselines.autopilots" not in sys.modules
 """
     subprocess.run([sys.executable, "-c", code], check=True)
 

@@ -1,5 +1,5 @@
 """Fly the scripted orbit-first pilots and write the practice envs' start
-states to orbital_gym/data/*.npz (the files the envs ship and load).
+states to packages/orbital-gym/src/orbital_gym/data/*.npz (the files the envs ship and load).
 
     .venv/bin/python scripts/build_start_states.py [moon|moon-v1|mars ...]
 
@@ -15,23 +15,20 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-
-from orbital_gym.benchmark import PILOTS
 from orbital_gym.kinematics import wrap_pi as _wrap_pi
-from orbital_gym.rl.landing import (
+from orbital_gym.practice import (
     MARS_TASK,
     MOON_TASK,
     MOON_V1_TASK,
-    POST_CAPTURE,
     SCHEMA_VERSION,
     BankEntry,
     LandingTask,
     StateBank,
-    save_bank,
-    snapshot,
 )
+from orbital_gym_baselines.benchmark import PILOTS
+from orbital_gym_baselines.starts import POST_CAPTURE, save_bank, snapshot
 
-DATA = Path(__file__).resolve().parent.parent / "orbital_gym" / "data"
+DATA = Path(__file__).resolve().parent.parent / "packages/orbital-gym/src/orbital_gym/data"
 # task -> (the mission id whose pilot flies it, the practice id it feeds)
 TASKS = {
     "moon": (MOON_TASK, "ToMoon-v0", "MoonLandingFromOrbit-v0"),
@@ -103,7 +100,7 @@ def main(names: list[str]) -> None:
         ["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True
     ).stdout.strip()
     dirty = subprocess.run(
-        ["git", "status", "--porcelain", "orbital_gym"], capture_output=True, text=True
+        ["git", "status", "--porcelain", "packages"], capture_output=True, text=True
     ).stdout
     for name in names or list(TASKS):
         task, mission_id, env_id = TASKS[name]

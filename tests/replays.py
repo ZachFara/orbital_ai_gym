@@ -15,8 +15,8 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+from orbital_gym_baselines.benchmark import autopilot_policy, make_env
 
-from orbital_gym.benchmark import autopilot_policy, make_env
 from tests.parity import OBS_TOL, PLATFORM
 
 REPLAYS = Path(__file__).parent / "golden" / "replays"

@@ -13,9 +13,13 @@ from collections.abc import Callable
 from typing import Any
 
 import pytest
-
-from orbital_gym.autopilots import Autopilot, MarsAutopilot, MoonAutopilot, ReturnAutopilot
 from orbital_gym.registry import orbit_and_return, to_mars, to_moon, two_stage_to_orbit
+from orbital_gym_baselines.autopilots import (
+    Autopilot,
+    MarsAutopilot,
+    MoonAutopilot,
+    ReturnAutopilot,
+)
 
 Flight = tuple[Callable[[], Any], Callable[[Any], Any], int, str, float, float]
 

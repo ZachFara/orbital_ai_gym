@@ -11,7 +11,7 @@ import subprocess
 import sys
 
 ALLOWED_DIRS = (
-    "orbital_gym/",
+    "packages/",
     "scripts/",
     "tests/",
     "tools/",

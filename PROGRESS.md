@@ -128,6 +128,12 @@ tests for new behaviour, PR merged, this file updated.
   `reference_recipe(env)` reproduces v15 (same eval-8 returns), the benchmark
   scores natively, practice goldens and the TS port regenerated.
 
+- [x] **MIT-900 Two packages in one repo.** uv workspace: `packages/orbital-gym`
+  (env, missions, practice ids and their shipped start states) and
+  `packages/orbital-gym-baselines` (autopilots, wrappers, trainer, benchmark, start-state
+  generator). `orbital_gym` never imports the baselines (import-linter);
+  CI builds both wheels and smokes the env wheel alone (`make wheels`).
+
 ### D onward: tracked in Cairn
 
 The plan now lives in Cairn, project "Orbital AI Gym": milestones M1 Cleanup,
