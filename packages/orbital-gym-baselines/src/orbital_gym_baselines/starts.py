@@ -15,7 +15,7 @@ from orbital_gym.practice import StateBank, state_fields
 POST_CAPTURE = ("moon_orbit", "deorbit", "pdescend")
 
 
-def snapshot(env: Any) -> dict:
+def snapshot(env: Any) -> dict[str, Any]:
     d = {k: copy.deepcopy(getattr(o, a)) for k, (o, a) in state_fields(env).items()}
     d["_debris"] = None
     d["_target_theta"] = env.sim.vehicle.theta
@@ -40,8 +40,7 @@ def save_bank(bank: StateBank, path: str, meta: dict[str, str]) -> None:
         kind = {bool: np.bool_, int: np.int64, float: np.float64}[type(vals[0])]
         cols["s" + k] = np.array(vals, dtype=kind)
     entry_row = next(i for i, s in enumerate(snaps) if s == bank.orbit_entry)
-    np.savez_compressed(
-        path,
+    arrays: dict[str, Any] = dict(
         snap_keys=np.array([k for k in keys if k not in none_keys]),
         none_keys=np.array(none_keys, dtype=str),
         orbit_entry=entry_row,
@@ -58,3 +57,4 @@ def save_bank(bank: StateBank, path: str, meta: dict[str, str]) -> None:
         meta=np.array(json.dumps(meta)),
         **cols,
     )
+    np.savez_compressed(path, **arrays)

@@ -26,6 +26,8 @@ import argparse
 import math
 import os
 import time
+from collections.abc import Callable
+from typing import Any
 
 try:
     from stable_baselines3 import PPO
@@ -33,9 +35,13 @@ try:
 except ImportError:
     raise SystemExit("stable-baselines3 not installed; run: pip install -e '.[train]'") from None
 
+from orbital_gym.env import OrbitalEnv
 from orbital_gym.registry import orbit_and_return, two_stage_to_orbit
 
-MISSIONS = {"orbit": two_stage_to_orbit, "return": orbit_and_return}
+MISSIONS: dict[str, Callable[..., OrbitalEnv[Any]]] = {
+    "orbit": two_stage_to_orbit,
+    "return": orbit_and_return,
+}
 
 GAMMA = 0.999  # long horizon: the duration reward arrives late
 
@@ -78,7 +84,7 @@ def evaluate(model_path: str, episodes: int, device: str, mission: str) -> None:
     print(f"{label} {successes}/{episodes}  mean return {sum(returns) / len(returns):.1f}")
 
 
-def main():
+def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--mission", default="orbit", choices=sorted(MISSIONS))
     ap.add_argument("--steps", type=int, default=1_000_000)

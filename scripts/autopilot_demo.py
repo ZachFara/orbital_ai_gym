@@ -21,9 +21,11 @@ from __future__ import annotations
 
 import argparse
 import math
+from typing import Any
 
 import orbital_gym
 from orbital_gym.env import OrbitalEnv
+from orbital_gym.missions.base import SiteMission
 from orbital_gym.registry import orbit_and_return, to_mars, to_moon, two_stage_to_orbit
 from orbital_gym_baselines.autopilots import (
     Autopilot,
@@ -32,6 +34,7 @@ from orbital_gym_baselines.autopilots import (
     ReturnAutopilot,
     lambert,
 )
+from orbital_gym_baselines.autopilots.base import Pilot
 
 __all__ = [
     "Autopilot",
@@ -44,7 +47,9 @@ __all__ = [
 ]
 
 
-def fly(env: OrbitalEnv, verbose: bool = True, pilot=None):
+def fly(
+    env: OrbitalEnv[Any], verbose: bool = True, pilot: Pilot | None = None
+) -> tuple[float, dict[str, Any]]:
     _obs, info = env.reset()
     pilot = pilot or Autopilot(env)
     total_reward, last_print = 0.0, -1e9
@@ -66,7 +71,7 @@ def fly(env: OrbitalEnv, verbose: bool = True, pilot=None):
             return total_reward, info
 
 
-def main():
+def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--mission", default="orbit", choices=["orbit", "return", "moon", "mars"])
     ap.add_argument("--planet", default="easy", choices=["easy", "earth"])
@@ -74,7 +79,7 @@ def main():
     ap.add_argument("--steps", type=int, default=None, help="episode step limit")
     args = ap.parse_args()
 
-    kwargs = dict(planet=args.planet)
+    kwargs: dict[str, Any] = dict(planet=args.planet)
     if args.planet == "earth":
         kwargs["max_episode_steps"] = 8000
     if args.steps:
@@ -82,6 +87,8 @@ def main():
     if args.render:
         kwargs["render_mode"] = "human"
 
+    env: OrbitalEnv[Any]
+    pilot: Pilot
     if args.mission == "return":
         env = orbit_and_return(**kwargs)
         pilot = ReturnAutopilot(env)
@@ -118,6 +125,7 @@ def main():
         )
     elif "moon_distance" in info:
         rel = info["moon_rel_speed"]
+        assert isinstance(env.mission, SiteMission)  # the moon mission
         print(
             f"moon: {(info['moon_distance'] - env.mission.target_body.radius) / 1000:.1f} km "
             f"above the surface, {rel:.0f} m/s relative, "

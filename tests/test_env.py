@@ -1,9 +1,11 @@
 import math
+from typing import Any
 
 import gymnasium as gym
 import numpy as np
 import pytest
 from gymnasium.utils.env_checker import check_env
+from orbital_gym.env import OrbitalEnv
 from orbital_gym.presets import G0, ROCKETS, stage_delta_v, total_delta_v
 from orbital_gym.registry import two_stage_to_orbit
 
@@ -13,17 +15,19 @@ IDLE = np.array([-1.0, 0.0, 0.0], dtype=np.float32)  # throttle 0, hold attitude
 BURN = np.array([1.0, 0.0, 0.0], dtype=np.float32)  # full throttle, hold attitude
 
 
-def test_gymnasium_api_conformance():
+def test_gymnasium_api_conformance() -> None:
     check_env(two_stage_to_orbit(), skip_render_check=True)
 
 
-def test_registered_id_and_kwargs():
+def test_registered_id_and_kwargs() -> None:
     env = gym.make("TwoStageToOrbit-v0", planet="earth")
-    assert env.unwrapped.sim.planet.name == "earth"
+    unwrapped = env.unwrapped
+    assert isinstance(unwrapped, OrbitalEnv)
+    assert unwrapped.sim.planet.name == "earth"
     env.close()
 
 
-def test_sits_on_pad_without_thrust():
+def test_sits_on_pad_without_thrust() -> None:
     env = two_stage_to_orbit()
     env.reset()
     total = 0.0
@@ -35,7 +39,7 @@ def test_sits_on_pad_without_thrust():
     assert total == pytest.approx(0.0, abs=1e-6)
 
 
-def test_vertical_climb_reward_matches_altitude():
+def test_vertical_climb_reward_matches_altitude() -> None:
     env = two_stage_to_orbit()
     _, info = env.reset()
     total = 0.0
@@ -51,12 +55,12 @@ def test_vertical_climb_reward_matches_altitude():
     assert total == pytest.approx(expected, rel=1e-6)
 
 
-def test_auto_staging_drops_dry_mass():
+def test_auto_staging_drops_dry_mass() -> None:
     env = two_stage_to_orbit()
     env.reset()
     s1 = env.sim.rocket.stages[0]
     burn_time = s1.prop_mass * s1.isp * G0 / s1.thrust
-    info = None
+    info: dict[str, Any] = {}
     for _ in range(int(burn_time) + 5):
         *_, info = env.step(BURN)
         if info["stage"] == 1:
@@ -66,7 +70,7 @@ def test_auto_staging_drops_dry_mass():
     assert info["mass"] <= upper.dry_mass + upper.prop_mass + 1e-6
 
 
-def test_tsiolkovsky_presets():
+def test_tsiolkovsky_presets() -> None:
     r = ROCKETS["easy"]
     m0 = r.launch_mass
     m1 = m0 - r.stages[0].prop_mass
@@ -78,7 +82,7 @@ def test_tsiolkovsky_presets():
     assert env.sim.delta_v_remaining() == pytest.approx(total_delta_v(r), rel=1e-9)
 
 
-def test_orbit_energy_conserved_without_thrust():
+def test_orbit_energy_conserved_without_thrust() -> None:
     env = two_stage_to_orbit()
     env.reset()
     p = env.sim.planet
@@ -96,7 +100,7 @@ def test_orbit_energy_conserved_without_thrust():
     assert info["orbit"] is True
 
 
-def test_space_reward_is_time_above_cutoff():
+def test_space_reward_is_time_above_cutoff() -> None:
     env = two_stage_to_orbit(orbit_rate=0.0)  # isolate the space term
     env.reset()
     p = env.sim.planet
@@ -110,7 +114,7 @@ def test_space_reward_is_time_above_cutoff():
     assert total == pytest.approx(50.0 * env.mission.space_rate * env.sim.step_duration, rel=1e-6)
 
 
-def test_circularity_reward_pays_for_round_orbits_only():
+def test_circularity_reward_pays_for_round_orbits_only() -> None:
     env = two_stage_to_orbit()
     env.reset()
     p = env.sim.planet
@@ -118,7 +122,8 @@ def test_circularity_reward_pays_for_round_orbits_only():
 
     # Circular orbit: space_rate plus nearly the full orbit_rate per second.
     teleport(env, 0.0, p.radius + alt, p.circular_velocity(alt), 0.0)
-    total, info = 0.0, None
+    total = 0.0
+    info: dict[str, Any] = {}
     for _ in range(50):
         _, r, *_, info = env.step(IDLE)
         total += r
@@ -138,7 +143,7 @@ def test_circularity_reward_pays_for_round_orbits_only():
     assert total == pytest.approx(30.0 * env.mission.space_rate * env.sim.step_duration, rel=1e-6)
 
 
-def test_turn_penalty_discourages_spinning():
+def test_turn_penalty_discourages_spinning() -> None:
     env = two_stage_to_orbit()
     env.reset()
     # point at the local horizon: 90 deg off the pad attitude, so the env
@@ -151,12 +156,13 @@ def test_turn_penalty_discourages_spinning():
     assert total == pytest.approx(-5.0 * env.mission.turn_penalty * env.sim.step_duration, rel=1e-6)
 
 
-def test_crash_penalty_and_termination():
+def test_crash_penalty_and_termination() -> None:
     env = two_stage_to_orbit()
     env.reset()
     p = env.sim.planet
     teleport(env, 0.0, p.radius + 3_000.0, 0.0, -200.0)
-    total, terminated, info = 0.0, False, None
+    total, terminated = 0.0, False
+    info: dict[str, Any] = {}
     for _ in range(60):
         _, r, terminated, _truncated, info = env.step(IDLE)
         total += r
@@ -166,7 +172,7 @@ def test_crash_penalty_and_termination():
     assert total < -env.mission.crash_penalty * 0.5  # penalty minus the altitude refund
 
 
-def test_escape_terminates_when_out_of_fuel():
+def test_escape_terminates_when_out_of_fuel() -> None:
     env = two_stage_to_orbit()
     env.reset()
     p = env.sim.planet
@@ -178,7 +184,7 @@ def test_escape_terminates_when_out_of_fuel():
     assert terminated and info["termination"] == "escaped"
 
 
-def test_terminate_on_orbit_bonus():
+def test_terminate_on_orbit_bonus() -> None:
     env = two_stage_to_orbit(terminate_on_orbit=True)
     env.reset()
     p = env.sim.planet
@@ -191,7 +197,7 @@ def test_terminate_on_orbit_bonus():
     assert reward == pytest.approx(rate * env.sim.step_duration * (remaining + 1), rel=0.01)
 
 
-def test_rgb_array_render_headless():
+def test_rgb_array_render_headless() -> None:
     env = two_stage_to_orbit(render_mode="rgb_array")
     env.reset()
     env.step(BURN)
@@ -200,7 +206,7 @@ def test_rgb_array_render_headless():
     env.close()
 
 
-def test_autopilot_reaches_orbit():
+def test_autopilot_reaches_orbit() -> None:
     from scripts.autopilot_demo import fly
 
     env = two_stage_to_orbit(terminate_on_orbit=True)

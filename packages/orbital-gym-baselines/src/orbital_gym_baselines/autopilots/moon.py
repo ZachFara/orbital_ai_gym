@@ -5,10 +5,13 @@ capture into a low lunar orbit, a timed deorbit and a powered descent."""
 from __future__ import annotations
 
 import math
+from typing import Any
 
 import numpy as np
+from orbital_gym.bodies import CelestialBody, CircularRails
 from orbital_gym.env import OrbitalEnv
 from orbital_gym.kinematics import wrap_pi as _wrap_pi
+from orbital_gym.missions.base import SiteMission
 
 from .base import LocalState, Pilot
 
@@ -77,7 +80,11 @@ class MoonAutopilot(Pilot):
     # geometry, so the SAME wait hits any site.
     DEORBIT_PERI = -40_000.0  # burn retrograde until periapsis drops to here, m
 
-    def __init__(self, env: OrbitalEnv, divert: bool = False, orbit: bool = False):
+    env: OrbitalEnv[SiteMission]
+
+    def __init__(
+        self, env: OrbitalEnv[SiteMission], divert: bool = False, orbit: bool = False
+    ) -> None:
         super().__init__(env)
         # Orbit-first is opt-in: off, the pilot flies the frozen direct-descent
         # baseline. On, it captures into a low circular moon orbit before the
@@ -97,17 +104,29 @@ class MoonAutopilot(Pilot):
         self._ra_target = 0.0
         self._burning = False
         self._trim = False
-        self._dv_at_divert = None  # delta-v when aiming began (budget tracking)
+        self._dv_at_divert: float | None = None  # delta-v when aiming began (budget tracking)
 
     # -- state helpers (world frame; the moon is on rails, so its state is
     # a closed-form function of time)
 
     @property
-    def body(self):
+    def body(self) -> CelestialBody:
         """The landing target: the env's `CelestialBody` on rails."""
         return self.env.mission.target_body
 
-    def _state(self):
+    @property
+    def _target_rails(self) -> CircularRails:
+        rails = self.body.rails
+        assert rails is not None
+        return rails
+
+    @property
+    def _site_angle(self) -> float:
+        angle = self.env.state.site_angle
+        assert angle is not None
+        return angle
+
+    def _state(self) -> tuple[np.ndarray, np.ndarray, float, float, np.ndarray, np.ndarray]:
         e, b = self.env, self.body
         r = np.array([e.state.x, e.state.y])
         v = np.array([e.state.vx, e.state.vy])
@@ -118,14 +137,14 @@ class MoonAutopilot(Pilot):
         return r, v, ang, w, mpos, mvel
 
     def _site_dir(self, tau: float) -> np.ndarray:
-        a = self.body.angle(self.env.state.time + tau) + self.env.state.site_angle
+        a = self.body.angle(self.env.state.time + tau) + self._site_angle
         return np.array([math.cos(a), math.sin(a)])
 
-    def _body_elements(self):
+    def _body_elements(self) -> tuple[float, float, float, float]:
         e = self.env
         return self.body.elements(e.state.x, e.state.y, e.state.vx, e.state.vy, e.state.time)
 
-    def __call__(self, info: dict) -> np.ndarray:
+    def __call__(self, info: dict[str, Any]) -> np.ndarray:
         if info.get("contact"):  # v1 legs: on the surface, engine off, nose up
             r, _v, _ang, _w, mpos, _mvel = self._state()
             return self._act_world(math.atan2(r[1] - mpos[1], r[0] - mpos[0]), 0.0)
@@ -142,7 +161,7 @@ class MoonAutopilot(Pilot):
 
     # -- shared phases: the westward gravity-turn ascent and the parking-orbit hold
 
-    def _ascent(self, s: LocalState, info: dict) -> np.ndarray | None:
+    def _ascent(self, s: LocalState, info: dict[str, Any]) -> np.ndarray | None:
         """Gravity-turn schedule, coast to apoapsis, level injection burn.
         Returns None once the parking orbit is reached (mode 'hold')."""
         p = self.env.sim.planet
@@ -186,7 +205,7 @@ class MoonAutopilot(Pilot):
                 )
         return None
 
-    def _hold(self, s: LocalState, info: dict) -> np.ndarray | None:
+    def _hold(self, s: LocalState, info: dict[str, Any]) -> np.ndarray | None:
         """Coast in the parking orbit until the hold is complete and the
         mission's departure is ready (`_departure_ready` switches the mode);
         station-keep meanwhile. Returns None once departure begins."""
@@ -204,13 +223,13 @@ class MoonAutopilot(Pilot):
 
     # -- mission-specific: when to leave, and everything after
 
-    def _departure_ready(self, s: LocalState, info: dict) -> None:
+    def _departure_ready(self, s: LocalState, info: dict[str, Any]) -> None:
         """Each step, solve (Kepler) for the apoapsis a TLI-right-now would
         need to meet the moon at the orbit crossing; fire when it enters the
         band. No instantaneous window to miss."""
-        p, moon = self.env.sim.planet, self.body
+        p = self.env.sim.planet
         _, _, moon_ang, w_m, _, _ = self._state()
-        r2 = moon.rails.radius
+        r2 = self._target_rails.radius
         rn = s.rn
         theta_r = math.atan2(s.r[1], s.r[0])
 
@@ -238,7 +257,7 @@ class MoonAutopilot(Pilot):
             self._ra_target = best_ra
             self.mode = "tli"
 
-    def _transfer(self, s: LocalState, info: dict) -> np.ndarray:
+    def _transfer(self, s: LocalState, info: dict[str, Any]) -> np.ndarray:
         """TLI burn, coast to the moon, then retro brake and descent (or the
         orbit-first capture, deorbit and powered descent)."""
         env, p, moon = self.env, self.env.sim.planet, self.body
@@ -283,7 +302,7 @@ class MoonAutopilot(Pilot):
 
         return self._descend(info, prel, vrel, d)
 
-    def _orbit_control(self, prel, vrel, d: float) -> np.ndarray:
+    def _orbit_control(self, prel: np.ndarray, vrel: np.ndarray, d: float) -> np.ndarray:
         """Capture into, then hold, a low circular moon orbit.
 
         On the incoming hyperbolic approach the vehicle coasts (pointed
@@ -318,7 +337,7 @@ class MoonAutopilot(Pilot):
         if self.mode == "moon_orbit":
             # deorbit when the site sits the right lead-angle ahead in the orbit
             theta_v = math.atan2(prel[1], prel[0])
-            site_world = moon.angle(e.state.time) + e.state.site_angle
+            site_world = moon.angle(e.state.time) + self._site_angle
             ahead = sgn * _wrap_pi(site_world - theta_v)  # +: site ahead of us
             if 0.0 < ahead <= self.DEORBIT_LEAD:
                 self.mode = "deorbit"
@@ -342,7 +361,7 @@ class MoonAutopilot(Pilot):
         mag = float(np.linalg.norm(a_cmd))
         return self._act_world(math.atan2(a_cmd[1], a_cmd[0]), min(1.0, mag / a_av), gate=0.6)
 
-    def _pdescend(self, prel, vrel, d: float) -> np.ndarray:
+    def _pdescend(self, prel: np.ndarray, vrel: np.ndarray, d: float) -> np.ndarray:
         """Powered descent from the deorbit, landing soft.
 
         The hyperbolic-approach brake/descend overshoots here -- it nearly
@@ -397,7 +416,7 @@ class MoonAutopilot(Pilot):
             math.atan2(a_cmd[1], a_cmd[0]), min(1.0, float(np.linalg.norm(a_cmd)) / a_av), gate=0.6
         )
 
-    def _divert(self, prel, vrel, d: float):
+    def _divert(self, prel: np.ndarray, vrel: np.ndarray, d: float) -> np.ndarray | None:
         """Aim the coasting approach at the site with ZEM cross-track guidance.
 
         Returns an action while a correction is worth making, or None to fall
@@ -410,7 +429,7 @@ class MoonAutopilot(Pilot):
         e = self.env
         if not self.enable_divert or self._burning or (d - self.body.radius) < self.HANDOFF_ALT:
             return None
-        dv_now = e.delta_v_remaining()
+        dv_now = e.sim.delta_v_remaining()
         if self._dv_at_divert is None:
             self._dv_at_divert = dv_now
         if self._dv_at_divert - dv_now > self.DIVERT_BUDGET:
@@ -422,7 +441,7 @@ class MoonAutopilot(Pilot):
         t_go = max(2.0, -pv / vv)
         vhat = vrel / math.sqrt(vv)
         mpos = np.array(self.body.position(e.state.time))
-        site_rel = np.array(self.body.site_world(e.state.time, e.state.site_angle)) - mpos
+        site_rel = np.array(self.body.site_world(e.state.time, self._site_angle)) - mpos
         zem = site_rel - (prel + vrel * t_go)
         zem_lat = zem - float(zem @ vhat) * vhat
         if float(np.linalg.norm(zem_lat)) < self.DIVERT_DEADBAND:
@@ -435,7 +454,9 @@ class MoonAutopilot(Pilot):
             mag = self.DIVERT_CAP * a_av
         return self._act_world(math.atan2(a_lat[1], a_lat[0]), min(1.0, mag / a_av), gate=0.6)
 
-    def _brake(self, info: dict, prel, vrel, d: float) -> np.ndarray:
+    def _brake(
+        self, info: dict[str, Any], prel: np.ndarray, vrel: np.ndarray, d: float
+    ) -> np.ndarray:
         """Moon-relative retro suicide burn, as late as possible.
 
         Bang-bang at full thrust minimizes the time gravity has to feed
@@ -480,7 +501,9 @@ class MoonAutopilot(Pilot):
         a_cmd = -vhat * retro + (prel / d) * support + a_lat
         return self._act_world(math.atan2(a_cmd[1], a_cmd[0]), 1.0, gate=0.5)
 
-    def _descend(self, info: dict, prel, vrel, d: float) -> np.ndarray:
+    def _descend(
+        self, info: dict[str, Any], prel: np.ndarray, vrel: np.ndarray, d: float
+    ) -> np.ndarray:
         """Vertical descent riding the suicide-burn boundary (fall free,
         brake late), tracking the site laterally only when it is close."""
         moon = self.body
