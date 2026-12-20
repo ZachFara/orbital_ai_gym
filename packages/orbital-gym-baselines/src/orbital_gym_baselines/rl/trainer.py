@@ -356,6 +356,7 @@ def evaluate(model: Any, env: gym.Env[Any, Any], episodes: int, verbose: bool = 
 
 PPO_LOG_KEYS = (
     "train/approx_kl",
+    "train/clip_fraction",
     "train/entropy_loss",
     "train/value_loss",
     "train/policy_gradient_loss",

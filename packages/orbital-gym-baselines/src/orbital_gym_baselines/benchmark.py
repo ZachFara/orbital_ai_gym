@@ -22,7 +22,7 @@ import gymnasium as gym
 import numpy as np
 
 from .autopilots import Autopilot, MarsAutopilot, MoonAutopilot, ReturnAutopilot
-from .rl.wrappers import reference_recipe
+from .rl.wrappers import LANDING_PILOTS, reference_recipe
 
 # the most capable scripted pilot per mission (the moon's orbit-first pilot
 # lands on the site; the direct-descent one is a frozen baseline for the
@@ -73,12 +73,18 @@ def protocol(env_id: str, episodes: int | None = None) -> list[Episode]:
     return [Episode(env_id, i, None) for i in range(episodes or 8)]
 
 
-def make_env(env_id: str, render_mode: str | None = None, aids: bool = False) -> gym.Env[Any, Any]:
+def make_env(
+    env_id: str, render_mode: str | None = None, aids: bool = False, phase_obs: bool = False
+) -> gym.Env[Any, Any]:
     """`aids`: wrap a practice id in the reference recipe (a trained policy's
-    observations and actions); the benchmark still scores the native reward."""
+    observations and actions); the benchmark still scores the native reward.
+    `phase_obs`: also the deorbit-phase channels (a policy trained with `--phase-obs`)."""
     if env_id in PRACTICE_IDS:
         env = gym.make(env_id, nominal=True, render_mode=render_mode)
-        return reference_recipe(env) if aids else env
+        if not aids:
+            return env
+        body = "mars" if "Mars" in env_id else "moon"
+        return reference_recipe(env, phase_pilot=LANDING_PILOTS[body] if phase_obs else None)
     return gym.make(env_id, render_mode=render_mode)
 
 
@@ -229,6 +235,7 @@ def run(
     models: dict[str, str] | None = None,
     episodes: int | None = None,
     record: str | None = None,
+    phase_obs: bool = False,
 ) -> Row | None:
     """Every protocol episode of one env under one baseline; None when the
     baseline does not exist for it (no model given). `record` saves a GIF
@@ -239,7 +246,12 @@ def run(
     t0 = time.time()
     for i, ep in enumerate(eps):
         recording = record is not None and i == 0
-        env = make_env(env_id, "rgb_array" if recording else None, aids=policy_name in SB3_POLICIES)
+        env = make_env(
+            env_id,
+            "rgb_array" if recording else None,
+            aids=policy_name in SB3_POLICIES,
+            phase_obs=phase_obs,
+        )
         policy = make_policy(policy_name, env, env_id, ep.seed, models)
         if policy is None:
             env.close()
