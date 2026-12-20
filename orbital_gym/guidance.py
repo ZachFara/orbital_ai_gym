@@ -16,12 +16,12 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 from functools import cached_property
-from typing import Any
 
 import numpy as np
 
 from .bodies import CelestialBody
 from .kinematics import TWO_PI, wrap_pi
+from .state import FlightState
 
 
 @dataclass(frozen=True)
@@ -134,18 +134,18 @@ class Guidance:
         self.rotation_rate = body.rails.rate if body.rails is not None else 0.0
 
     @classmethod
-    def from_env(cls, env: Any, site_angle: float) -> Guidance:
-        """From a mission env with a `target_body` (ToMoonEnv, ToMarsEnv)."""
+    def from_state(cls, body: CelestialBody, state: FlightState, site_angle: float) -> Guidance:
+        """From a `FlightState` and the mission's target body."""
         return cls(
-            env.target_body,
-            env._time,
-            env._rx,
-            env._ry,
-            env._vx,
-            env._vy,
+            body,
+            state.time,
+            state.x,
+            state.y,
+            state.vx,
+            state.vy,
             site_angle,
-            env.rocket.stages[env._stage].thrust / env._mass,
-            env.delta_v_remaining(),
+            state.a_max,
+            state.dv_remaining,
         )
 
     # -- the coasting conic ----------------------------------------------------------

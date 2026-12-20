@@ -60,12 +60,12 @@ def build_bank(
             a = np.asarray(pilot(info), dtype=np.float32)
             if pilot.mode in POST_CAPTURE:
                 if handoff is None:
-                    handoff = env._steps
+                    handoff = env.state.step
                     if bank.orbit_entry is None:
                         bank.orbit_entry = s
                         bank.handoff = handoff
                         bank.prefix_actions = list(actions)
-                        bank.prefix_return = float(env._episode_return)
+                        bank.prefix_return = float(info["episode_return"])
                 snaps.append((s, pilot.mode, a))
             actions.append(a)
             _, _, term, trunc, info = env.step(a)
@@ -80,8 +80,9 @@ def build_bank(
         # 6-8 km from the commanded site, which is the whole site radius, so
         # low-level starts aim at the touchdown itself and the site noise
         # grows with the level
-        mx, my = body.position(env._time)
-        touch = _wrap_pi(math.atan2(env._ry - my, env._rx - mx) - body.angle(env._time))
+        fs = env.state
+        mx, my = body.position(fs.time)
+        touch = _wrap_pi(math.atan2(fs.y - my, fs.x - mx) - body.angle(fs.time))
         first_deorbit = next(i for i, (_, m, _) in enumerate(snaps) if m != "moon_orbit")
         bank.descent_len = max(bank.descent_len, n - first_deorbit)
         for i, (s, mode, a) in enumerate(snaps):

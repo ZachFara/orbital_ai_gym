@@ -109,21 +109,21 @@ class MoonAutopilot(Pilot):
 
     def _state(self):
         e, b = self.env, self.body
-        r = np.array([e._rx, e._ry])
-        v = np.array([e._vx, e._vy])
-        ang = b.angle(e._time)
+        r = np.array([e.state.x, e.state.y])
+        v = np.array([e.state.vx, e.state.vy])
+        ang = b.angle(e.state.time)
         w = b.rails.rate if b.rails is not None else 0.0
-        mpos = np.array(b.position(e._time))
-        mvel = np.array(b.velocity(e._time))
+        mpos = np.array(b.position(e.state.time))
+        mvel = np.array(b.velocity(e.state.time))
         return r, v, ang, w, mpos, mvel
 
     def _site_dir(self, tau: float) -> np.ndarray:
-        a = self.body.angle(self.env._time + tau) + self.env._site_angle
+        a = self.body.angle(self.env.state.time + tau) + self.env.state.site_angle
         return np.array([math.cos(a), math.sin(a)])
 
     def _body_elements(self):
         e = self.env
-        return self.body.elements(e._rx, e._ry, e._vx, e._vy, e._time)
+        return self.body.elements(e.state.x, e.state.y, e.state.vx, e.state.vy, e.state.time)
 
     def __call__(self, info: dict) -> np.ndarray:
         if info.get("contact"):  # v1 legs: on the surface, engine off, nose up
@@ -247,7 +247,7 @@ class MoonAutopilot(Pilot):
             # burn prograde up to the transfer-ellipse speed, throttle
             # tapered (apoapsis is far too cutoff-sensitive for 1 s steps)
             v_go = math.sqrt(p.mu * (2.0 / s.rn - 2.0 / (s.rn + self._ra_target))) - math.hypot(
-                float(env._vx), float(env._vy)
+                float(env.state.vx), float(env.state.vy)
             )
             if v_go <= 0.0:
                 self.mode = "transfer"
@@ -318,7 +318,7 @@ class MoonAutopilot(Pilot):
         if self.mode == "moon_orbit":
             # deorbit when the site sits the right lead-angle ahead in the orbit
             theta_v = math.atan2(prel[1], prel[0])
-            site_world = moon.angle(e._time) + e._site_angle
+            site_world = moon.angle(e.state.time) + e.state.site_angle
             ahead = sgn * _wrap_pi(site_world - theta_v)  # +: site ahead of us
             if 0.0 < ahead <= self.DEORBIT_LEAD:
                 self.mode = "deorbit"
@@ -421,8 +421,8 @@ class MoonAutopilot(Pilot):
         vv = max(1.0, float(vrel @ vrel))
         t_go = max(2.0, -pv / vv)
         vhat = vrel / math.sqrt(vv)
-        mpos = np.array(self.body.position(e._time))
-        site_rel = np.array(self.body.site_world(e._time, e._site_angle)) - mpos
+        mpos = np.array(self.body.position(e.state.time))
+        site_rel = np.array(self.body.site_world(e.state.time, e.state.site_angle)) - mpos
         zem = site_rel - (prel + vrel * t_go)
         zem_lat = zem - float(zem @ vhat) * vhat
         if float(np.linalg.norm(zem_lat)) < self.DIVERT_DEADBAND:

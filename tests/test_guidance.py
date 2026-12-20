@@ -36,7 +36,7 @@ def test_conic_impact_matches_brute_force_coasting(altitude: float, vr: float, v
     env: Any = ToMoonEnv()
     env.reset()
     _place(env, altitude, vr, vt)
-    g = Guidance.from_env(env, site_angle=0.0)
+    g = Guidance.from_state(env.target_body, env.state, site_angle=0.0)
     assert g.impact.reaches
     n = 0
     while True:
@@ -58,7 +58,7 @@ def test_orbit_reads_the_virtual_miss_and_a_fall_reads_the_actual_one() -> None:
     # gauge is the stop-and-drop virtual miss and the flag is False
     v_circ = math.sqrt(body.mu / (body.radius + 60_000.0))
     _place(env, 60_000.0, 0.0, v_circ)
-    g = Guidance.from_env(env, site_angle=0.0)
+    g = Guidance.from_state(env.target_body, env.state, site_angle=0.0)
     assert not g.impact.reaches
     miss, reaches = g.zem
     assert not reaches
@@ -66,7 +66,7 @@ def test_orbit_reads_the_virtual_miss_and_a_fall_reads_the_actual_one() -> None:
     assert g.channels()[7] == 0.0
     # a vertical fall from 20 km: reaches, and the blended miss IS the actual miss
     _place(env, 20_000.0, -100.0, 0.0)
-    g = Guidance.from_env(env, site_angle=0.0)
+    g = Guidance.from_state(env.target_body, env.state, site_angle=0.0)
     miss, reaches = g.zem
     assert reaches
     assert miss == pytest.approx(g.actual_miss)
@@ -78,7 +78,7 @@ def test_orbit_reads_the_virtual_miss_and_a_fall_reads_the_actual_one() -> None:
 def test_instruments_are_zero_outside_the_sphere_of_influence() -> None:
     env: Any = ToMoonEnv()
     env.reset()  # on the launch pad, far from the moon
-    g = Guidance.from_env(env, site_angle=0.0)
+    g = Guidance.from_state(env.target_body, env.state, site_angle=0.0)
     assert not g.in_soi
     assert np.all(g.channels() == 0.0)
     assert g.miss_potential(2.0, 20_000.0) == 0.0

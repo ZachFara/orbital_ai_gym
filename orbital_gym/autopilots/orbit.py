@@ -154,7 +154,7 @@ class ReturnAutopilot(Autopilot):
         slow = 1.0 / (1.0 + abs(x_err) / 2_500.0)
         vr_des = -max(2.0, slow * math.sqrt(10.0 * max(0.0, alt - 10.0)))
         a_cmd = p.surface_gravity + 1.0 * (vr_des - vr)
-        thrust = env.rocket.stages[env._stage].thrust
+        thrust = env.rocket.stages[env.state.stage].thrust
         throttle = min(1.0, max(0.0, a_cmd * info["mass"] / thrust))
         pitch = math.radians(90.0 + max(-35.0, min(35.0, 0.5 * (vt - vt_des))))
         return self._act(pitch, throttle, info)

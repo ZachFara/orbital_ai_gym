@@ -107,6 +107,9 @@ class Renderer:
         self.pg = pygame
         self.env = env
         self.mode = mode
+        self.state = env.state  # replaced by every draw()
+        self.info: dict = {}
+        self.trail: list = []
         pygame.font.init()
         self.font_huge = pygame.font.Font(None, 52)  # altitude and speed
         self.font_big = pygame.font.Font(None, 34)
@@ -132,7 +135,7 @@ class Renderer:
             for o in (rng.uniform(-30000.0, 30000.0) for _ in range(34))
         ]
         self._span = None  # smoothed view half-width, m
-        self._blend = 0.0  # smoothed rocket-view -> map-view factor
+        self.blend = 0.0  # smoothed rocket-view -> map-view factor
         self._fblend = 0.0  # smoothed planet-focus -> moon-focus factor
         self.zoom = 1.0  # the user's multiplier on the automatic framing
         self._taken: list = []  # screen rects of this frame's labels and HUD panels
@@ -150,20 +153,12 @@ class Renderer:
         win over the planet (smallest sphere first); a star counts only once
         the rocket has left the planet's own sphere; `body` is None for the
         launch planet."""
-        env = self.env
-        t = env._time
-        bodies = self._bodies()
-        for body in sorted((b for b in bodies if b.kind != "star"), key=lambda b: b.soi):
-            if body.in_soi(env._rx, env._ry, t):
-                bx, by = body.position(t)
-                return body.name, bx, by, body.mu, body.radius, body
-        planet_soi = getattr(env, "planet_soi", math.inf)
-        if math.hypot(env._rx, env._ry) > planet_soi:
-            for body in bodies:
-                if body.kind == "star":
-                    bx, by = body.position(t)
-                    return body.name, bx, by, body.mu, body.radius, body
-        return "planet", 0.0, 0.0, env.planet.mu, env.planet.radius, None
+        env, fs = self.env, self.state
+        if fs.soi == "planet":
+            return "planet", 0.0, 0.0, env.planet.mu, env.planet.radius, None
+        body = next(b for b in self._bodies() if b.name == fs.soi)
+        bx, by = body.position(fs.time)
+        return body.name, bx, by, body.mu, body.radius, body
 
     def _system_span(self) -> float:
         """Half-width of the whole-system view: the widest orbit around the star."""
@@ -172,10 +167,11 @@ class Renderer:
 
     def _camera(self):
         env = self.env
+        fs = self.state
         p = env.planet
         c = p.space_altitude
-        alt = max(0.0, env._altitude())
-        peri, apo, _energy, _ = env._orbit_elements()
+        alt = max(0.0, fs.altitude)
+        peri, apo = fs.periapsis, fs.apoapsis
         apo_eff = min(apo if math.isfinite(apo) else 3.0 * p.radius, 3.0 * p.radius)
 
         # Pull out to the whole-planet map view only once the trajectory is
@@ -197,44 +193,44 @@ class Renderer:
         mx, my = sx, sy
         if body is not None and body.kind != "star":
             blend_t = 1.0
-            d = math.hypot(env._rx - mx, env._ry - my)
+            d = math.hypot(fs.x - mx, fs.y - my)
             span_map = 1.15 * (soi_body_r + max(d - soi_body_r, 0.35 * soi_body_r))
         elif body is not None:
             # system view: the star at the centre, wide enough for the
             # widest orbit and for wherever the rocket has got to
             blend_t = 1.0
-            d = math.hypot(env._rx - mx, env._ry - my)
+            d = math.hypot(fs.x - mx, fs.y - my)
             span_map = 1.15 * max(d, self._system_span())
         want_f = 1.0 if body is not None else 0.0
         if self._span is None:
             self._fblend = want_f  # first frame ever: start converged
-            self._focus_name = soi
-        elif getattr(self, "_focus_name", soi) != soi and soi != "planet":
+            self.focus_name = soi
+        elif getattr(self, "focus_name", soi) != soi and soi != "planet":
             self._fblend = 0.0  # new focus body: glide out from the planet view
-            self._focus_name = soi
+            self.focus_name = soi
         else:
             self._fblend += (want_f - self._fblend) * 0.06
             if soi != "planet":
-                self._focus_name = soi
+                self.focus_name = soi
         fx, fy = self._fblend * mx, self._fblend * my
 
-        rn = math.hypot(env._rx, env._ry)
-        d_focus = math.hypot(env._rx - fx, env._ry - fy)
+        rn = math.hypot(fs.x, fs.y)
+        d_focus = math.hypot(fs.x - fx, fs.y - fy)
         if self._span is None:
             self._span = _lerp(span_rocket, span_map, blend_t)
-            self._blend = blend_t
+            self.blend = blend_t
         else:
-            self._blend += (blend_t - self._blend) * 0.08
-            span_t = _lerp(span_rocket, span_map, self._blend)
+            self.blend += (blend_t - self.blend) * 0.08
+            span_t = _lerp(span_rocket, span_map, self.blend)
             # never let the blend geometry push the rocket off-screen
-            span_t = max(span_t, 1.9 * self._blend * d_focus)
+            span_t = max(span_t, 1.9 * self.blend * d_focus)
             self._span += (span_t - self._span) * 0.12
 
-        m = self._blend
-        ux, uy = env._rx / rn, env._ry / rn
+        m = self.blend
+        ux, uy = fs.x / rn, fs.y / rn
         bias = 0.18 * self._span * (1.0 - m)
-        cx = _lerp(env._rx + ux * bias, fx, m)
-        cy = _lerp(env._ry + uy * bias, fy, m)
+        cx = _lerp(fs.x + ux * bias, fx, m)
+        cy = _lerp(fs.y + uy * bias, fy, m)
         return cx, cy, (W / 2) / self.view_span
 
     @property
@@ -330,7 +326,7 @@ class Renderer:
     def _surface_angles(self, cam, radius, extra=0.06):
         cx, cy, ppm = cam
         if math.hypot(cx, cy) < 1.0:
-            ang0 = math.atan2(self.env._ry, self.env._rx)
+            ang0 = math.atan2(self.state.y, self.state.x)
         else:
             ang0 = math.atan2(cy, cx)
         half = 1.5 * (W / ppm) / radius + extra
@@ -396,8 +392,8 @@ class Renderer:
             if self._on_screen(a, margin=100) and self._on_screen(b, margin=100):
                 self.pg.draw.aaline(self.surf, SPACE_LINE, a, b)
         # label above the rocket's longitude
-        env = self.env
-        ang = math.atan2(env._ry, env._rx)
+        fs = self.state
+        ang = math.atan2(fs.y, fs.x)
         lp = self._to_screen(radius * math.cos(ang), radius * math.sin(ang), cam)
         if self._on_screen(lp, margin=-20):
             self._label(
@@ -441,20 +437,21 @@ class Renderer:
         arriving lander is hyperbolic relative to the moon right up to the
         capture burn, and it should still see where it is headed."""
         env = self.env
+        fs = self.state
         _soi_name, bx, by, mu, body_r, body = self._soi()
-        rx, ry = env._rx - bx, env._ry - by
+        rx, ry = fs.x - bx, fs.y - by
         if body is not None and body.kind != "star":
-            mvx, mvy = body.velocity(env._time)
-            vx, vy = env._vx - mvx, env._vy - mvy
+            mvx, mvy = body.velocity(fs.time)
+            vx, vy = fs.vx - mvx, fs.vy - mvy
             min_apo = 0.05 * body_r  # any bound orbit about the body is interesting
             r_lim = body.soi
         elif body is not None:
-            svx, svy = body.velocity(env._time)
-            vx, vy = env._vx - svx, env._vy - svy
+            svx, svy = body.velocity(fs.time)
+            vx, vy = fs.vx - svx, fs.vy - svy
             min_apo = 0.05 * body_r
             r_lim = 3.0 * self._system_span()
         else:
-            vx, vy = env._vx, env._vy
+            vx, vy = fs.vx, fs.vy
             min_apo = 0.3 * env.planet.space_altitude
             r_lim = 3.2 * env.planet.radius
         r = math.hypot(rx, ry)
@@ -523,7 +520,7 @@ class Renderer:
                 self._label(f"{name} {alt / 1000:.0f}k", ORBIT_PATH, s[0] + 6, s[1] - 16)
 
     def _draw_trail(self, cam):
-        trail = self.env._trail
+        trail = self.trail
         pts = trail[:: max(1, len(trail) // 1200)] + trail[-1:]
         n = len(pts)
         if n < 2:
@@ -546,7 +543,8 @@ class Renderer:
         """A star, and the orbit circles of the system around it (only when
         the view is wide enough to show them)."""
         env = self.env
-        center = self._to_screen(*body.position(env._time), cam)
+        fs = self.state
+        center = self._to_screen(*body.position(fs.time), cam)
         ppm = cam[2]
         for radius in getattr(env, "system_orbit_radii", []):
             r_px = radius * ppm
@@ -560,9 +558,9 @@ class Renderer:
     def _draw_secondary_bodies(self, cam):
         """Every `CelestialBody` the env has: stars with their system orbits,
         moons and planets with their sphere of influence and landing site."""
-        env = self.env
-        t = env._time
-        site_angle = getattr(env, "_site_angle", None)
+        fs = self.state
+        t = fs.time
+        site_angle = fs.site_angle
         for body in self._bodies():
             if body.kind == "star":
                 self._draw_star(body, cam)
@@ -630,26 +628,27 @@ class Renderer:
 
     def _draw_rocket(self, cam):
         pg = self.pg
-        env = self.env
+        fs = self.state
         size = max(9.0, min(24.0, 24.0 * (1500.0 / self.view_span) ** 0.22))
 
-        d = env._debris
+        d = fs.debris
         if d is not None:
-            dpos = self._to_screen(d["rx"], d["ry"], cam)
+            dx, dy, dtheta = d
+            dpos = self._to_screen(dx, dy, cam)
             if self._on_screen(dpos, margin=100):
-                self._draw_booster(self._frame_fn((d["rx"], d["ry"]), d["theta"], size * 0.95, cam))
+                self._draw_booster(self._frame_fn((dx, dy), dtheta, size * 0.95, cam))
 
-        at = self._frame_fn((env._rx, env._ry), env._theta, size, cam)
-        if env._stage == 0:
+        at = self._frame_fn((fs.x, fs.y), fs.theta, size, cam)
+        if fs.stage == 0:
             self._draw_booster(at)
             self._draw_upper(at, 1.24)
         else:
             self._draw_upper(at, 0.0)
-        if self._blend > 0.5:  # ship marker: easy to spot at planet scale
-            pg.draw.circle(self.surf, ACCENT, self._to_screen(env._rx, env._ry, cam), 10, width=1)
+        if self.blend > 0.5:  # ship marker: easy to spot at planet scale
+            pg.draw.circle(self.surf, ACCENT, self._to_screen(fs.x, fs.y, cam), 10, width=1)
 
-        throttle = getattr(env, "_throttle_actual", 0.0)
-        if throttle > 0.0 and env._terminal is None:
+        throttle = fs.throttle
+        if throttle > 0.0 and fs.termination is None:
             flick = 1.0 + 0.22 * (np.random.random() - 0.5)
             L = (0.6 + 1.9 * throttle) * flick
             pg.draw.polygon(self.surf, FLAME_OUT, [at(0.02, 0.15), at(0.02, -0.15), at(-L, 0.0)])
@@ -670,21 +669,21 @@ class Renderer:
         info elements switched to; between bodies (ToMars) heliocentric,
         with the distance to the star in the altitude slot; otherwise the
         env's own planet-frame numbers."""
-        env = self.env
+        fs = self.state
         if body is None:
-            info = env._info()
+            info = self.info
             return {
                 "alt_km": info["altitude"] / 1000,
                 "speed": info["speed"],
                 "vr": info["vr"],
                 "vt": info["vt"],
             }
-        args = (env._rx, env._ry, env._vx, env._vy, env._time)
+        args = (fs.x, fs.y, fs.vx, fs.vy, fs.time)
         vr, vt = body.radial_tangential(*args)
         if body.kind == "star":
-            alt = body.distance(env._rx, env._ry, env._time)
+            alt = body.distance(fs.x, fs.y, fs.time)
         else:
-            alt = body.altitude(env._rx, env._ry, env._time)
+            alt = body.altitude(fs.x, fs.y, fs.time)
         return {"alt_km": alt / 1000, "speed": body.relative_speed(*args), "vr": vr, "vt": vt}
 
     def _status(self, info, soi_name, body):
@@ -725,7 +724,8 @@ class Renderer:
     def _draw_hud(self):
         pg = self.pg
         env = self.env
-        info = env._info()
+        fs = self.state
+        info = self.info
         soi_name, _bx, _by, _mu, _r, body = self._soi()
         head = self._headline(body)
 
@@ -755,8 +755,8 @@ class Renderer:
         self.surf.blit(self._panel(190, 20 + 24 * (n + 1)), (W - 200, 10))
         y = 20
         for i, st in enumerate(env.rocket.stages):
-            frac = env._fuel / st.prop_mass if i == env._stage else (0.0 if i < env._stage else 1.0)
-            color = TEXT if i == env._stage else TEXT_DIM
+            frac = fs.fuel / st.prop_mass if i == fs.stage else (0.0 if i < fs.stage else 1.0)
+            color = TEXT if i == fs.stage else TEXT_DIM
             self.surf.blit(self.font_small.render(f"Stage {i + 1}", True, color), (W - 192, y))
             pg.draw.rect(self.surf, BAR_BG, (W - 120, y + 1, 100, 13), border_radius=3)
             if frac > 0:
@@ -764,12 +764,12 @@ class Renderer:
             y += 24
         self.surf.blit(self.font_small.render("Throttle", True, TEXT), (W - 192, y))
         pg.draw.rect(self.surf, BAR_BG, (W - 120, y + 1, 100, 13), border_radius=3)
-        thr = getattr(env, "_throttle_actual", 0.0)
+        thr = fs.throttle
         if thr > 0:
             pg.draw.rect(self.surf, THROTTLE, (W - 120, y + 1, 100 * thr, 13), border_radius=3)
 
         # top centre: mission phase and the current objective
-        if env._terminal is None:
+        if fs.termination is None:
             phase, goal, color = self._status(info, soi_name, body)
             ph = self.font_small.render(phase, True, color)
             ob = self.font_obj.render(goal, True, TEXT)
@@ -778,7 +778,7 @@ class Renderer:
             self.surf.blit(ph, (W / 2 - ph.get_width() / 2, 16))
             self.surf.blit(ob, (W / 2 - ob.get_width() / 2, 36))
 
-        if env._terminal is not None:
+        if fs.termination is not None:
             msgs = {
                 "crashed": ("CRASHED", BAD),
                 "landed": ("LANDED", TEXT),
@@ -791,10 +791,10 @@ class Renderer:
                 "orbit": ("STABLE ORBIT", GOOD),
                 "time_limit": ("TIME'S UP", TEXT),
             }
-            text, color = msgs.get(env._terminal, (env._terminal.upper(), TEXT))
+            text, color = msgs.get(fs.termination, (fs.termination.upper(), TEXT))
             banner = self.font_big.render(text, True, color)
             sub_text = f"return {_fmt(info['episode_return'], 1)}"
-            if info.get("returning") and env._terminal in ("landed", "landed_on_pad", "crashed"):
+            if info.get("returning") and fs.termination in ("landed", "landed_on_pad", "crashed"):
                 sub_text += f"   {_km(info['pad_downrange'])} from pad"
             sub = self.font.render(sub_text, True, TEXT_DIM)
             bw = max(banner.get_width(), sub.get_width()) + 48
@@ -805,8 +805,9 @@ class Renderer:
 
     # --- frame ------------------------------------------------------------------
 
-    def draw(self):
+    def draw(self, state, info, trail):
         pg = self.pg
+        self.state, self.info, self.trail = state, info, trail
         cam = self._camera()
         self._taken = [
             self.pg.Rect(0, 0, 300, 280),  # left readout panel

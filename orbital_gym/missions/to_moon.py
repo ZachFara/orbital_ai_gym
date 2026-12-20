@@ -138,7 +138,7 @@ class ToMoonEnv(TwoStageToOrbitEnv):
         # randomizing it leaves the cached expert-action prefix exactly valid.
         if options and "site_angle" in options:
             self._site_angle = float(options["site_angle"])
-        elif not hasattr(self, "_site_angle"):
+        elif self._site_angle is None:
             self._site_angle = self.moon.site_angle
         self._orbit_angle = 0.0
         self._transfer = False
@@ -156,6 +156,7 @@ class ToMoonEnv(TwoStageToOrbitEnv):
         """Move the landing site (moon-body-frame angle, rad). Persists until
         the next reset that overrides it. Dynamics are unaffected."""
         self._site_angle = float(site_angle)
+        self._refresh_state()
 
     # --- moon kinematics: thin names over the body ----------------------------
 
