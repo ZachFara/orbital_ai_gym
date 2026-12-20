@@ -110,3 +110,40 @@ def test_zoom_persists_across_the_rocket_and_map_views() -> None:
     r.set_zoom(1e9)
     assert r.zoom == 50.0  # clamped
     assert r.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_0)) and r.zoom == 1.0
+
+
+def test_number_formatting_never_shows_a_negative_zero() -> None:
+    from orbital_gym.rendering import _fmt, _km
+
+    assert _fmt(-0.04, 1) == "0.0"
+    assert _fmt(-0.3) == "0"
+    assert _fmt(-0.3, 0, sign=True) == "0"
+    assert _fmt(12.0, 0, sign=True) == "+12"
+    assert _fmt(-12.0, 0, sign=True) == "-12"
+    assert _km(-20.0) == "0.0 km"
+    assert _km(287_400.0) == "287 km"
+    assert _km(4_250.0) == "4.2 km"
+
+
+def test_labels_are_nudged_clear_of_each_other_or_skipped() -> None:
+    import pygame
+
+    from orbital_gym.rendering import _free_spot
+
+    taken = [pygame.Rect(0, 0, 100, 20)]
+    assert _free_spot(pygame.Rect(200, 0, 50, 20), taken) == pygame.Rect(200, 0, 50, 20)
+    moved = _free_spot(pygame.Rect(10, 0, 50, 20), taken)
+    assert moved is not None and not moved.colliderect(taken[0])
+    assert _free_spot(pygame.Rect(10, 0, 50, 20), [pygame.Rect(0, -100, 100, 300)]) is None
+
+
+def test_hud_states_the_objective_and_labels_every_stage() -> None:
+    env = ToMarsEnv(render_mode="rgb_array")
+    env.reset(seed=0)
+    u: Any = env.unwrapped
+    u.render()
+    r = u._renderer
+    _, _, _, _, _, body = r._soi()
+    phase, goal, _ = r._status(u._info(), "planet", body)
+    assert (phase, goal) == ("ON THE PAD", "Reach orbit")
+    assert len(u.rocket.stages) == 3

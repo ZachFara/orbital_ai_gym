@@ -25,7 +25,7 @@ from __future__ import annotations
 
 import math
 import random
-from typing import ClassVar
+from typing import Any, ClassVar
 
 import numpy as np
 
@@ -59,7 +59,7 @@ INTERSTAGE = (60, 64, 78)
 FLAME_OUT = (255, 140, 40)
 FLAME_IN = (255, 224, 120)
 TEXT = (214, 220, 235)
-TEXT_DIM = (150, 158, 178)
+TEXT_DIM = (178, 186, 206)
 BAR_BG = (40, 45, 60)
 FUEL = (118, 200, 122)
 THROTTLE = (255, 170, 70)
@@ -76,6 +76,30 @@ def _mix(c1, c2, t):
     return tuple(round(_lerp(c1[i], c2[i], t)) for i in range(3))
 
 
+def _fmt(x: float, nd: int = 0, sign: bool = False) -> str:
+    """Fixed-point text that never shows a negative zero ("-0.0", "+0")."""
+    v = round(x, nd)
+    if v == 0:
+        v = 0.0
+    return format(v, f"{'+' if sign and v else ''}.{nd}f")
+
+
+def _km(metres: float) -> str:
+    """Distance in km, one decimal only when it is small enough to matter."""
+    return f"{_fmt(metres / 1000, 1 if abs(metres) < 10_000 else 0)} km"
+
+
+def _free_spot(rect: Any, taken: list[Any], step: int | None = None) -> Any:
+    """`rect`, or a copy nudged up or down to clear every rect in `taken`;
+    None when nothing close by is free (the label is then skipped)."""
+    step = step or rect.height
+    for k in (0, 1, -1, 2, -2):
+        r = rect.move(0, k * step)
+        if r.collidelist(taken) < 0:
+            return r
+    return None
+
+
 class Renderer:
     def __init__(self, env, mode: str):
         import pygame
@@ -84,9 +108,11 @@ class Renderer:
         self.env = env
         self.mode = mode
         pygame.font.init()
+        self.font_huge = pygame.font.Font(None, 52)  # altitude and speed
         self.font_big = pygame.font.Font(None, 34)
-        self.font = pygame.font.Font(None, 21)
-        self.font_small = pygame.font.Font(None, 17)
+        self.font_obj = pygame.font.Font(None, 30)  # the objective line
+        self.font = pygame.font.Font(None, 24)  # detail rows
+        self.font_small = pygame.font.Font(None, 20)  # map labels, bar labels
         self.surf = pygame.Surface((W, H))
         self.window = None
         self.clock = None
@@ -109,6 +135,7 @@ class Renderer:
         self._blend = 0.0  # smoothed rocket-view -> map-view factor
         self._fblend = 0.0  # smoothed planet-focus -> moon-focus factor
         self.zoom = 1.0  # the user's multiplier on the automatic framing
+        self._taken: list = []  # screen rects of this frame's labels and HUD panels
 
     # --- camera ---------------------------------------------------------------
 
@@ -346,6 +373,15 @@ class Renderer:
             color = _mix(SKY, SPACE, (alt / top) ** 0.65)
             self._fill_below(p.radius + alt, color, cam)
 
+    def _label(self, text, color, x, y):
+        """Blit a map label at (x, y), nudged clear of the labels and HUD
+        panels already drawn this frame, or skipped when there is no room."""
+        img = self.font_small.render(text, True, color)
+        rect = _free_spot(img.get_rect(topleft=(round(x), round(y))), self._taken)
+        if rect is not None:
+            self.surf.blit(img, rect)
+            self._taken.append(rect.inflate(4, 2))
+
     def _draw_space_line(self, cam):
         p = self.env.planet
         radius = p.radius + p.space_altitude
@@ -364,10 +400,9 @@ class Renderer:
         ang = math.atan2(env._ry, env._rx)
         lp = self._to_screen(radius * math.cos(ang), radius * math.sin(ang), cam)
         if self._on_screen(lp, margin=-20):
-            label = self.font_small.render(
-                f"space  {p.space_altitude / 1000:.0f} km", True, SPACE_LINE
+            self._label(
+                f"space {p.space_altitude / 1000:.0f} km", SPACE_LINE, lp[0] + 8, lp[1] - 18
             )
-            self.surf.blit(label, (lp[0] + 8, lp[1] - 18))
 
     def _draw_surface_features(self, cam):
         pg = self.pg
@@ -378,7 +413,7 @@ class Renderer:
             s = self._to_screen(0.0, R, cam)
             if self._on_screen(s, margin=0):
                 pg.draw.circle(self.surf, PAD, s, 3)
-                self.surf.blit(self.font_small.render("pad", True, TEXT_DIM), (s[0] + 6, s[1] - 6))
+                self._label("pad", TEXT_DIM, s[0] + 6, s[1] - 6)
             return
 
         def at(arc_m, up_m):
@@ -485,8 +520,7 @@ class Renderer:
             s = self._to_screen(*pos, cam)
             if self._on_screen(s, margin=-10):
                 self.pg.draw.circle(self.surf, ORBIT_PATH, s, 4)
-                lbl = self.font_small.render(f"{name} {alt / 1000:.0f}k", True, ORBIT_PATH)
-                self.surf.blit(lbl, (s[0] + 6, s[1] - 16))
+                self._label(f"{name} {alt / 1000:.0f}k", ORBIT_PATH, s[0] + 6, s[1] - 16)
 
     def _draw_trail(self, cam):
         trail = self.env._trail
@@ -548,9 +582,7 @@ class Renderer:
             site = self._to_screen(*body.site_world(t, site_angle), cam)
             if self._on_screen(site, margin=100):
                 self.pg.draw.circle(self.surf, MOON_SITE, site, 4)
-                self.surf.blit(
-                    self.font_small.render("site", True, MOON_SITE), (site[0] + 6, site[1] - 6)
-                )
+                self._label("site", MOON_SITE, site[0] + 6, site[1] - 6)
 
     # --- rocket -----------------------------------------------------------------
 
@@ -655,77 +687,96 @@ class Renderer:
             alt = body.altitude(env._rx, env._ry, env._time)
         return {"alt_km": alt / 1000, "speed": body.relative_speed(*args), "vr": vr, "vt": vt}
 
+    def _status(self, info, soi_name, body):
+        """(phase, objective, color) for the HUD's top-centre panel, from the
+        info the env already publishes."""
+        returning = info.get("returning")
+        if body is not None:
+            phase = "INTERPLANETARY" if body.kind == "star" else f"{soi_name.upper()} SOI"
+        elif info["orbit"]:
+            phase = "ORBIT"
+        elif info["in_space"]:
+            phase = "IN SPACE"
+        elif returning:
+            phase = "DESCENT"
+        elif info["altitude"] < 1.0 and info["speed"] < 1.0:
+            phase = "ON THE PAD"
+        else:
+            phase = "ASCENT"
+        site = info.get("moon_site_distance", info.get("mars_site_distance"))
+        hold = f"Hold orbit {info['orbit_progress']:.0%}" if "orbit_progress" in info else None
+        if site is not None:
+            target = "the Moon" if "moon_site_distance" in info else "Mars"
+            if body is not None and body.kind != "star":
+                goal = f"Land on the site \u00b7 {_km(site)}"
+            elif info["transfer"]:
+                goal = f"Fly to {target}"
+            else:
+                goal = hold if info["orbit"] and hold else "Reach orbit"
+        elif returning:
+            where = f" \u00b7 {_km(info['pad_downrange'])}"
+            goal = ("Return to the pad" if info["in_space"] else "Land on the pad") + where
+        elif info["orbit"]:
+            goal = hold or "Orbit reached"
+        else:
+            goal = "Reach orbit"
+        return phase, goal, GOOD if phase == "ORBIT" else ACCENT
+
     def _draw_hud(self):
         pg = self.pg
         env = self.env
         info = env._info()
-
-        panel = self._panel(258, 168)
-        self.surf.blit(panel, (10, 10))
         soi_name, _bx, _by, _mu, _r, body = self._soi()
-        in_moon = body is not None and body.kind != "star"
-        in_sun = body is not None and body.kind == "star"
         head = self._headline(body)
-        self.surf.blit(self.font_big.render(f"{head['alt_km']:8.1f} km", True, TEXT), (24, 20))
-        self.surf.blit(self.font_big.render(f"{head['speed']:6.0f} m/s", True, TEXT), (24, 52))
-        apo = info["apoapsis"]
-        apo_s = "--" if not math.isfinite(apo) else f"{apo / 1000:.1f}"
-        peri_s = "--" if info["periapsis"] < 0 else f"{info['periapsis'] / 1000:.1f}"
-        rows = [
-            (f"vr {head['vr']:+7.0f}", f"vt {head['vt']:+7.0f}"),
-            (f"Ap {apo_s:>8}", f"Pe {peri_s:>8}"),
-            (f"dv {info['dv_remaining']:6.0f}", f"t  {info['time']:6.0f} s"),
+
+        # left: altitude and speed big, then the details that apply right now
+        apo, peri = info["apoapsis"], info["periapsis"]
+        rows = [(f"vr {_fmt(head['vr'], 0, True)}", f"vt {_fmt(head['vt'], 0, True)}")]
+        if math.isfinite(apo) and apo >= 1000:  # no Ap/Pe on the ground or on an escape path
+            rows.append((f"Ap {_km(apo)}", f"Pe {_km(peri)}" if peri >= 0 else ""))
+        rows += [
+            (f"dv {_fmt(info['dv_remaining'])}", f"t {_fmt(info['time'])} s"),
             (
-                f"stage  {info['stage'] + 1}/{len(env.rocket.stages)}",
-                f"R  {info['episode_return']:7.1f}",
+                f"stage {info['stage'] + 1}/{len(env.rocket.stages)}",
+                f"R {_fmt(info['episode_return'], 1)}",
             ),
         ]
-        y = 88
+        self.surf.blit(self._panel(280, 104 + 24 * len(rows)), (10, 10))
+        self.surf.blit(self.font_huge.render(f"{_fmt(head['alt_km'], 1)} km", True, TEXT), (24, 18))
+        self.surf.blit(self.font_huge.render(f"{_fmt(head['speed'])} m/s", True, TEXT), (24, 56))
+        y = 100
         for left, right in rows:
             self.surf.blit(self.font.render(left, True, TEXT_DIM), (24, y))
-            self.surf.blit(self.font.render(right, True, TEXT_DIM), (134, y))
-            y += 21
+            self.surf.blit(self.font.render(right, True, TEXT_DIM), (150, y))
+            y += 24
 
-        # right side: fuel + throttle bars
-        panel = self._panel(160, 24 + 22 * (len(env.rocket.stages) + 1))
-        self.surf.blit(panel, (W - 170, 10))
-        y = 22
+        # right: fuel per stage and the throttle, labelled
+        n = len(env.rocket.stages)
+        self.surf.blit(self._panel(190, 20 + 24 * (n + 1)), (W - 200, 10))
+        y = 20
         for i, st in enumerate(env.rocket.stages):
             frac = env._fuel / st.prop_mass if i == env._stage else (0.0 if i < env._stage else 1.0)
-            self.surf.blit(self.font_small.render(f"S{i + 1}", True, TEXT_DIM), (W - 162, y + 1))
-            pg.draw.rect(self.surf, BAR_BG, (W - 138, y, 118, 12), border_radius=3)
+            color = TEXT if i == env._stage else TEXT_DIM
+            self.surf.blit(self.font_small.render(f"Stage {i + 1}", True, color), (W - 192, y))
+            pg.draw.rect(self.surf, BAR_BG, (W - 120, y + 1, 100, 13), border_radius=3)
             if frac > 0:
-                pg.draw.rect(self.surf, FUEL, (W - 138, y, 118 * frac, 12), border_radius=3)
-            y += 22
-        self.surf.blit(self.font_small.render("TH", True, TEXT_DIM), (W - 162, y + 1))
-        pg.draw.rect(self.surf, BAR_BG, (W - 138, y, 118, 12), border_radius=3)
+                pg.draw.rect(self.surf, FUEL, (W - 120, y + 1, 100 * frac, 13), border_radius=3)
+            y += 24
+        self.surf.blit(self.font_small.render("Throttle", True, TEXT), (W - 192, y))
+        pg.draw.rect(self.surf, BAR_BG, (W - 120, y + 1, 100, 13), border_radius=3)
         thr = getattr(env, "_throttle_actual", 0.0)
         if thr > 0:
-            pg.draw.rect(self.surf, THROTTLE, (W - 138, y, 118 * thr, 12), border_radius=3)
+            pg.draw.rect(self.surf, THROTTLE, (W - 120, y + 1, 100 * thr, 13), border_radius=3)
 
-        # status badge
-        badge_text = None
-        if env._terminal is None and in_moon:
-            badge_text = f"{soi_name.upper()} SOI", ACCENT
-        elif env._terminal is None and in_sun:
-            badge_text = "INTERPLANETARY", ACCENT
-        elif env._terminal is None and info.get("returning"):
-            badge_text = f"RETURN   {info['pad_downrange'] / 1000:.0f} km to pad", ACCENT
-        elif env._terminal is None and info["in_space"]:
-            if info["orbit"]:
-                text = "ORBIT"
-                if "orbit_progress" in info:
-                    text = f"ORBIT   hold {info['orbit_progress']:.0%}"
-                badge_text = text, GOOD
-            else:
-                badge_text = "IN SPACE", ACCENT
-        if badge_text is not None:
-            text, color = badge_text
-            badge = self.font.render(text, True, color)
-            bw = badge.get_width() + 20
-            panel = self._panel(bw, 26, alpha=170)
-            self.surf.blit(panel, (W / 2 - bw / 2, 12))
-            self.surf.blit(badge, (W / 2 - badge.get_width() / 2, 17))
+        # top centre: mission phase and the current objective
+        if env._terminal is None:
+            phase, goal, color = self._status(info, soi_name, body)
+            ph = self.font_small.render(phase, True, color)
+            ob = self.font_obj.render(goal, True, TEXT)
+            bw = max(ph.get_width(), ob.get_width()) + 32
+            self.surf.blit(self._panel(bw, 56, alpha=170), (W / 2 - bw / 2, 10))
+            self.surf.blit(ph, (W / 2 - ph.get_width() / 2, 16))
+            self.surf.blit(ob, (W / 2 - ob.get_width() / 2, 36))
 
         if env._terminal is not None:
             msgs = {
@@ -742,9 +793,9 @@ class Renderer:
             }
             text, color = msgs.get(env._terminal, (env._terminal.upper(), TEXT))
             banner = self.font_big.render(text, True, color)
-            sub_text = f"return {info['episode_return']:.1f}"
+            sub_text = f"return {_fmt(info['episode_return'], 1)}"
             if info.get("returning") and env._terminal in ("landed", "landed_on_pad", "crashed"):
-                sub_text += f"   {info['pad_downrange'] / 1000:.1f} km from pad"
+                sub_text += f"   {_km(info['pad_downrange'])} from pad"
             sub = self.font.render(sub_text, True, TEXT_DIM)
             bw = max(banner.get_width(), sub.get_width()) + 48
             panel = self._panel(bw, 74, alpha=190)
@@ -757,6 +808,11 @@ class Renderer:
     def draw(self):
         pg = self.pg
         cam = self._camera()
+        self._taken = [
+            self.pg.Rect(0, 0, 300, 280),  # left readout panel
+            self.pg.Rect(W - 200, 0, 200, 140),  # fuel and throttle bars
+            self.pg.Rect(300, 0, W - 500, 66),  # phase and objective
+        ]
 
         self.surf.fill(SPACE)
         for x, y, r in self.stars:
