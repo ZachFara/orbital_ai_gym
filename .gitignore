@@ -15,3 +15,6 @@ mlflow.db
 .scratch/
 .mypy_cache/
 .ruff_cache/
+
+web/.stage/
+.venv-web/
