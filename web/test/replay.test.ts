@@ -1,22 +1,22 @@
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
-import { makeEnv } from "../src";
+import { makeEnv, shortId } from "../src";
 
 // Full-mission replays (tests/golden/replays, MIT-979): the Python pilot's stored actions flown in TS.
 const DIR = new URL("../../tests/golden/replays/", import.meta.url);
-const IDS = ["TwoStageToOrbit-v0", "OrbitAndReturn-v0", "ToMoon-v0", "ToMoon-v1", "ToMars-v0"];
+const IDS = ["orbital_gym/TwoStageToOrbit-v0", "orbital_gym/OrbitAndReturn-v0", "orbital_gym/ToMoon-v0", "orbital_gym/ToMoon-v1", "orbital_gym/ToMars-v0"];
 // info keys in snake_case in the file, camelCase in TS
 const KEY: Record<string, string> = { dv_used: "dvUsed" };
 // Measured on Node 26 (see web/README.md); err <= abs + rel * |want| over obs, cumulative return and the state fields.
 const ascent = { rel: 1e-9, abs: 1e-6 };
 const descent = { rel: 1e-5, abs: 1e-4 }; // the landings: last-bit noise grows through the descent burn
 const BOUND: Record<string, { rel: number; abs: number }> = {
-  "TwoStageToOrbit-v0": ascent,
-  "OrbitAndReturn-v0": ascent,
-  "ToMoon-v0": descent,
-  "ToMoon-v1": descent,
-  "ToMars-v0": descent,
+  "orbital_gym/TwoStageToOrbit-v0": ascent,
+  "orbital_gym/OrbitAndReturn-v0": ascent,
+  "orbital_gym/ToMoon-v0": descent,
+  "orbital_gym/ToMoon-v1": descent,
+  "orbital_gym/ToMars-v0": descent,
 };
 const bound = (id: string) => ({
   rel: Number(process.env.REPLAY_RTOL ?? BOUND[id]?.rel ?? 1e-9),
@@ -28,12 +28,12 @@ const worst: Record<string, { abs: number; rel: number; at: string }> = {};
 for (const id of IDS) {
   describe(id, () => {
     it("replays the whole flight to the same outcome", () => {
-      const g = JSON.parse(gunzipSync(readFileSync(new URL(`${id}.json.gz`, DIR))).toString());
+      const g = JSON.parse(gunzipSync(readFileSync(new URL(`${shortId(id)}.json.gz`, DIR))).toString());
       const buf = Buffer.from(g.actions_f32_b64, "base64");
       const acts = new Float32Array(buf.buffer, buf.byteOffset, buf.byteLength / 4);
       const dim: number = g.action_dim;
       const env = makeEnv(id);
-      env.reset(0, g.id.startsWith("ToMo") || id === "ToMars-v0" ? { siteAngle: g.site } : undefined);
+      env.reset(0, g.id.startsWith("ToMo") || id === "orbital_gym/ToMars-v0" ? { siteAngle: g.site } : undefined);
       const { rel, abs } = bound(id);
       const w = (worst[id] ??= { abs: 0, rel: 0, at: "" });
       const check = (got: number, want: number, where: string) => {

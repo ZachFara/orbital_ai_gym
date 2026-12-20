@@ -319,7 +319,7 @@ full mission from the launch pad on all 48 sites: 48/48 `landed_moon_site`,
 deliverable. Other preserved checkpoints: best_94pct (45/48, 0 crashes),
 best_97pct (46/48, 1 crash).
 
-## New environment: ToMars-v0 (2026-11-11)
+## New environment: orbital_gym/ToMars-v0 (2026-11-11)
 
 Three-stage rocket, a star at the centre of a compact system (planet year
 3.9 h, Hohmann transfer 2.8 h, planet 0.35% of the star's mass), a
@@ -427,6 +427,7 @@ The one miss is site -127.5 deg at 25.9 km (the start already sits inside the de
 - Started: 2026-12-20 03:11 local; PID 61623 (own session, survives the shell); expected finish ~07:15 (25M steps at ~100k steps/min under load; v1 did 16M in 141 min on 5 envs).
 - Log: `runs/mars-ppo-v2.log` in the `mit-988` worktree (`/Users/user1/Ark/Development/active/orbital_wt/mit-988`; the log prints at each eval). Checkpoints `models/mars-ppo-v2/` in that worktree.
 - MLflow run `a2a99165f34d4ec8ad784d800e4f2e46` in the main store (`ORBITAL_MLFLOW_DIR=/Users/user1/Ark/Development/active/orbital_ai_gym`). A 300k-step smoke run (`mars-ppo-v2-smoke`, `023e5d0e`) ran clean first.
+- Launched from commit `6fc09bb` (this branch before merging MIT-901/986: old unnamespaced ids and `LandingEnv`-based practice envs; numerics are bit-exact across those refactors). The run keeps its already-imported code; later merges do not affect it.
 - Command (`runs/launch-v2.sh`): `python scripts/train_moon_rl.py --task mars --name mars-ppo-v2 --steps 25000000 --envs 8 --bc-coef 0.05 --std-floor 0.05 --threshold 0.5 --eval-every 1000000 --eval-episodes 48`
 
 Outcome: pending (replace this entry with `python scripts/explog.py` output when it finishes).

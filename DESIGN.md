@@ -5,10 +5,10 @@
 `orbital-gym` is a family of 2D rocket-mission environments for Gymnasium,
 plus the reference pilots and the reinforcement-learning tooling that prove
 they can be flown. The missions form a difficulty ladder on one physics
-core: launch to orbit (`TwoStageToOrbit-v0`), orbit and return to the pad
-(`OrbitAndReturn-v0`), a lunar landing with an on-rails moon (`ToMoon-v0`),
+core: launch to orbit (`orbital_gym/TwoStageToOrbit-v0`), orbit and return to the pad
+(`orbital_gym/OrbitAndReturn-v0`), a lunar landing with an on-rails moon (`orbital_gym/ToMoon-v0`),
 and a three-stage interplanetary flight to a Mars-like planet around a
-star (`ToMars-v0`). Two things are deliverable to the outside world: the
+star (`orbital_gym/ToMars-v0`). Two things are deliverable to the outside world: the
 environments as a pip package people can practice RL on, and the evidence
 (scripted pilots that close every mission, learned policies with logged
 experiments) that the ladder is solvable. The physics is deliberately
@@ -52,7 +52,7 @@ Rules:
 - Composition, not hooks: missions do not subclass the physics. Mission
   subclasses share a base for genuinely shared rules (the launch panel, the
   ascent reward, the orbit-hold phase).
-- Registered ids stay immutable benchmarks (decision 0006). A factory
+- Registered ids stay immutable benchmarks (decision 0006) and live under the `orbital_gym/` namespace (decision 0015). A factory
   reproduces each id exactly, and the parity gate (`tests/test_parity.py`)
   proves it at every step of the refactor.
 
@@ -74,8 +74,8 @@ orbital_gym_baselines/    the solvers; depends on orbital-gym
   starts.py               flies the pilots to write the practice start states
   autopilots/             scripted reference pilots (one class per mission)
 orbital_gym/              the environments; gymnasium + numpy only
-  registry.py, practice.py  the registered ids; the practice ids (native task,
-                          shipped start states in data/*.npz)
+  registry.py, starts.py  the registered ids; the start strategy of the practice
+                          ids (shipped start states in data/*.npz)
   rendering.py            the pygame view; reads env state, imports nothing
                           from missions (duck-typed on the env)
   env.py                  OrbitalEnv
@@ -128,7 +128,8 @@ cannot mislead a landing.
   returning actions in the env's action space. They are proofs of
   solvability and generators of start states; they are never required at
   test time by a learned policy.
-- **Practice ids** (`orbital_gym.practice`): a mission's landing leg as the
+- **Practice ids** (`orbital_gym.registry` factories, `orbital_gym.starts`): a mission's
+  landing leg as a plain `OrbitalEnv` with a `LandingFromOrbit` start, the
   native task, from shipped start states with a curriculum level. The training
   aids (action-frame adapter, guidance channels, shaped reward) are wrappers in
   `orbital_gym_baselines.rl.wrappers` (decision 0012).

@@ -1,7 +1,7 @@
 """Regenerate tests/golden/*.json on purpose and print what moved.
 
     python tools/update_goldens.py                  # every env (+ PPO if the checkpoint exists)
-    python tools/update_goldens.py ToMoon-v1 ...    # only these ids
+    python tools/update_goldens.py orbital_gym/ToMoon-v1 ...    # only these ids
     python tools/update_goldens.py --check          # print the diff, write nothing
 
 An intentional physics/reward/termination change runs this in the same PR;

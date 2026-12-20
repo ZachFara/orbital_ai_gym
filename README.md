@@ -31,14 +31,14 @@ presets, and the renderer:
 
 | env ID | mission |
 |---|---|
-| `TwoStageToOrbit-v0` | the environment described above |
-| `OrbitAndReturn-v0` | reach orbit, hold it half a revolution, then land back on the pad |
-| `ToMoon-v0` | reach orbit, hold, then transfer to a site on an orbiting moon |
-| `ToMars-v0` | three stages: escape the planet, cross a star system, land on a Mars-like planet |
-| `MoonLandingFromOrbit-v0` | practice: the moon mission's last leg, parking orbit to a soft touchdown on the site |
-| `MarsLandingFromOrbit-v0` | practice: the same leg at the Mars-like target, from a 150 km parking orbit through a thin atmosphere |
-| `ToMoon-v1` | the moon mission on landing legs: contact limits and a 5 s touchdown hold (decision 0010) |
-| `MoonLandingFromOrbit-v1` | practice: the landing leg under the v1 rules |
+| `orbital_gym/TwoStageToOrbit-v0` | the environment described above |
+| `orbital_gym/OrbitAndReturn-v0` | reach orbit, hold it half a revolution, then land back on the pad |
+| `orbital_gym/ToMoon-v0` | reach orbit, hold, then transfer to a site on an orbiting moon |
+| `orbital_gym/ToMars-v0` | three stages: escape the planet, cross a star system, land on a Mars-like planet |
+| `orbital_gym/MoonLandingFromOrbit-v0` | practice: the moon mission's last leg, parking orbit to a soft touchdown on the site |
+| `orbital_gym/MarsLandingFromOrbit-v0` | practice: the same leg at the Mars-like target, from a 150 km parking orbit through a thin atmosphere |
+| `orbital_gym/ToMoon-v1` | the moon mission on landing legs: contact limits and a 5 s touchdown hold (decision 0010) |
+| `orbital_gym/MoonLandingFromOrbit-v1` | practice: the landing leg under the v1 rules |
 
 **ToMoon** adds a moon on rails (circular orbit, closed-form position) whose
 gravity pulls on the rocket. After the same climb-and-hold as the return
@@ -124,6 +124,15 @@ back to the pad and the hold progress (which doubles as the phase flag).
 
 ## Install
 
+Two packages ship from this repository (decision 0011), versioned together (decision 0015):
+
+```bash
+pip install orbital-gym                # the environments (add [render] for pygame)
+pip install orbital-gym-baselines      # pilots, RL aids, the benchmark (add [train] for PPO)
+```
+
+Not on PyPI until the first tag; from a checkout:
+
 ```bash
 pip install -e ".[render,dev]"     # both packages from packages/, pygame, pytest
 ```
@@ -134,8 +143,8 @@ pip install -e ".[render,dev]"     # both packages from packages/, pygame, pytes
 import gymnasium as gym
 import orbital_gym
 
-env = gym.make("TwoStageToOrbit-v0")   # or planet="earth" for hard mode
-env = gym.make("OrbitAndReturn-v0")    # there and back again
+env = gym.make("orbital_gym/TwoStageToOrbit-v0")   # or planet="earth" for hard mode
+env = gym.make("orbital_gym/OrbitAndReturn-v0")    # there and back again
 obs, info = env.reset()
 done = False
 while not done:
@@ -197,8 +206,8 @@ python scripts/train_ppo.py --watch models/<run>.zip
 The moon landing is learned as its own task: the scripted pilot flies
 launch through capture into the lunar parking orbit (site-independent), and
 a PPO policy flies the deorbit, the powered descent and the touchdown to a
-random site. The task lives in `orbital_gym/practice.py` (expert
-state bank, curriculum from the last metres back to anywhere in orbit,
+random site. The task lives in `orbital_gym/starts.py` (`LandingFromOrbit`: expert
+start states, curriculum from the last metres back to anywhere in orbit,
 and, as wrappers in `orbital_gym_baselines/rl/wrappers.py`, moon-frame actions,
 zero-effort guidance channels and potential-based shaping); the trainer (`orbital_gym_baselines/rl/trainer.py`, driven by
 `scripts/train_moon_rl.py`, whose defaults are the reference recipe) logs every run to
@@ -216,17 +225,17 @@ python scripts/fly_moon_policy.py models/my-run/best.zip --site 90 --video landi
 
 The hardest leg of a mission as its own registered task, from shipped
 expert state, so an RL course can start where the interesting part is.
-`MoonLandingFromOrbit-v0` is the native task (decision 0012): the mission's
+`orbital_gym/MoonLandingFromOrbit-v0` is the native task (decision 0012): the mission's
 observation (plus the window left), action and reward. The training aids are
 wrappers (`orbital_gym_baselines.rl.wrappers`; `reference_recipe(env)` is the recipe of
 the reference policy). The knobs are the practice ones:
 
 ```python
-env = gym.make("MoonLandingFromOrbit-v0")                 # the training distribution
-env = gym.make("MoonLandingFromOrbit-v0", level=0.2)      # start in the last kilometres
+env = gym.make("orbital_gym/MoonLandingFromOrbit-v0")                 # the training distribution
+env = gym.make("orbital_gym/MoonLandingFromOrbit-v0", level=0.2)      # start in the last kilometres
 from orbital_gym_baselines.rl.wrappers import reference_recipe
-env = reference_recipe(gym.make("MoonLandingFromOrbit-v0"))  # shaped reward, guidance channels, body-frame actions
-env = gym.make("MoonLandingFromOrbit-v0", nominal=True)   # evaluation: parking-orbit entry
+env = reference_recipe(gym.make("orbital_gym/MoonLandingFromOrbit-v0"))  # shaped reward, guidance channels, body-frame actions
+env = gym.make("orbital_gym/MoonLandingFromOrbit-v0", nominal=True)   # evaluation: parking-orbit entry
 obs, info = env.reset(options={"site_angle": 1.57})         # or pick the site
 ```
 
@@ -237,8 +246,8 @@ regenerated by `scripts/build_start_states.py`). `info["success"]` is a soft tou
 `info["miss_km"]`, `info["rel_speed"]` (body-relative) and
 `info["dv_spent"]` are the usual diagnostics.
 
-`MarsLandingFromOrbit-v0` is the same wrapper over `ToMars-v0`
-(`orbital_gym/practice.py`, one `LandingTask` per mission): the Mars
+`orbital_gym/MarsLandingFromOrbit-v0` is the same start over `orbital_gym/ToMars-v0`
+(`orbital_gym/registry.py`, one factory per mission): the Mars
 pilot's orbit-first capture supplies the state bank, the reward scales
 follow the body (2.5 radii, the parking-orbit speed, 2.5 site radii) and
 the rest of the recipe is unchanged. No policy has been trained on it yet
@@ -246,7 +255,7 @@ the rest of the recipe is unchanged. No policy has been trained on it yet
 
 ### v1 landing rules
 
-`ToMoon-v1` and `MoonLandingFromOrbit-v1` give the lander legs
+`orbital_gym/ToMoon-v1` and `orbital_gym/MoonLandingFromOrbit-v1` give the lander legs
 (`orbital_gym/touchdown.py`, decision 0010). Contact must be under 5 m/s
 vertically, 3 m/s along the surface and 15° off the local vertical, or the
 episode ends as `crashed` with `info["touchdown_limit"]` naming the limit.
@@ -281,28 +290,28 @@ the practice ids). Reproduce with one command (the `--ppo` model is the
 reference checkpoint, `EXPERIMENTS.md`; GIFs below are its `--record`):
 
 ```bash
-python scripts/benchmark.py --ppo MoonLandingFromOrbit-v0=models/ppo-zem-v15-polish/best_100pct.zip --record docs/media
+python scripts/benchmark.py --ppo orbital_gym/MoonLandingFromOrbit-v0=models/ppo-zem-v15-polish/best_100pct.zip --record docs/media
 ```
 
 | env | policy | episodes | success | mean return | mean dv (m/s) | mean steps | outcomes |
 |---|---|---:|---:|---:|---:|---:|---|
-| `TwoStageToOrbit-v0` | random | 8 | 0% | -100 | 484 | 39 | crashed 8 |
-| `TwoStageToOrbit-v0` | autopilot | 8 | 100% | 7460 | 4266 | 4000 | time_limit 8 |
-| `OrbitAndReturn-v0` | random | 8 | 0% | -100 | 484 | 39 | crashed 8 |
-| `OrbitAndReturn-v0` | autopilot | 8 | 100% | 601 | 5217 | 2212 | landed_on_pad 8 |
-| `ToMoon-v0` | random | 8 | 0% | -100 | 488 | 39 | crashed 8 |
-| `ToMoon-v0` | autopilot | 8 | 88% | 3032 | 8444 | 5615 | landed_moon_site 7, landed_moon 1 |
-| `ToMars-v0` | random | 8 | 0% | -101 | 681 | 66 | crashed 8 |
-| `ToMars-v0` | autopilot | 8 | 88% | 2341 | 8595 | 15796 | landed_mars_site 7, landed_mars 1 |
-| `ToMoon-v1` | random | 8 | 0% | -100 | 488 | 39 | crashed 8 |
-| `ToMoon-v1` | autopilot | 8 | 88% | 3032 | 8448 | 5620 | landed_moon_site 7, landed_moon 1 |
-| `MoonLandingFromOrbit-v0` | random | 16 | 0% | -7 | 9502 | 828 | crashed 13, window_limit 2, escaped 1 |
-| `MoonLandingFromOrbit-v0` | autopilot | 16 | 81% | 12 | 8431 | 727 | landed_moon_site 13, landed_moon 3 |
-| `MoonLandingFromOrbit-v0` | ppo | 16 | 100% | 14 | 7993 | 639 | landed_moon_site 16 |
-| `MarsLandingFromOrbit-v0` | random | 16 | 0% | -8 | 11612 | 4086 | window_limit 12, crashed 4 |
-| `MarsLandingFromOrbit-v0` | autopilot | 16 | 100% | 509 | 8606 | 2761 | landed_mars_site 16 |
-| `MoonLandingFromOrbit-v1` | random | 16 | 0% | -7 | 9494 | 828 | crashed 13, window_limit 2, escaped 1 |
-| `MoonLandingFromOrbit-v1` | autopilot | 16 | 81% | 12 | 8435 | 733 | landed_moon_site 13, landed_moon 3 |
+| `orbital_gym/TwoStageToOrbit-v0` | random | 8 | 0% | -100 | 484 | 39 | crashed 8 |
+| `orbital_gym/TwoStageToOrbit-v0` | autopilot | 8 | 100% | 7460 | 4266 | 4000 | time_limit 8 |
+| `orbital_gym/OrbitAndReturn-v0` | random | 8 | 0% | -100 | 484 | 39 | crashed 8 |
+| `orbital_gym/OrbitAndReturn-v0` | autopilot | 8 | 100% | 601 | 5217 | 2212 | landed_on_pad 8 |
+| `orbital_gym/ToMoon-v0` | random | 8 | 0% | -100 | 488 | 39 | crashed 8 |
+| `orbital_gym/ToMoon-v0` | autopilot | 8 | 88% | 3032 | 8444 | 5615 | landed_moon_site 7, landed_moon 1 |
+| `orbital_gym/ToMars-v0` | random | 8 | 0% | -101 | 681 | 66 | crashed 8 |
+| `orbital_gym/ToMars-v0` | autopilot | 8 | 88% | 2341 | 8595 | 15796 | landed_mars_site 7, landed_mars 1 |
+| `orbital_gym/ToMoon-v1` | random | 8 | 0% | -100 | 488 | 39 | crashed 8 |
+| `orbital_gym/ToMoon-v1` | autopilot | 8 | 88% | 3032 | 8448 | 5620 | landed_moon_site 7, landed_moon 1 |
+| `orbital_gym/MoonLandingFromOrbit-v0` | random | 16 | 0% | -7 | 9502 | 828 | crashed 13, window_limit 2, escaped 1 |
+| `orbital_gym/MoonLandingFromOrbit-v0` | autopilot | 16 | 81% | 12 | 8431 | 727 | landed_moon_site 13, landed_moon 3 |
+| `orbital_gym/MoonLandingFromOrbit-v0` | ppo | 16 | 100% | 14 | 7993 | 639 | landed_moon_site 16 |
+| `orbital_gym/MarsLandingFromOrbit-v0` | random | 16 | 0% | -8 | 11612 | 4086 | window_limit 12, crashed 4 |
+| `orbital_gym/MarsLandingFromOrbit-v0` | autopilot | 16 | 100% | 509 | 8606 | 2761 | landed_mars_site 16 |
+| `orbital_gym/MoonLandingFromOrbit-v1` | random | 16 | 0% | -7 | 9494 | 828 | crashed 13, window_limit 2, escaped 1 |
+| `orbital_gym/MoonLandingFromOrbit-v1` | autopilot | 16 | 81% | 12 | 8435 | 733 | landed_moon_site 13, landed_moon 3 |
 
 Read the rows as the state of the ladder, not a leaderboard: the moon pilot
 lands on the site 7 of 8 times from the pad; the Mars pilot lands on the 20 km
@@ -311,10 +320,10 @@ learned moon policy beats its own expert from orbit (16 of 16). The v1
 rows are the same flights under the landing-legs rules: the pilot already
 holds; the policy has not been trained on them yet (C2).
 
-| `ToMoon-v0`, orbit-first pilot | `MoonLandingFromOrbit-v0`, PPO |
+| `orbital_gym/ToMoon-v0`, orbit-first pilot | `orbital_gym/MoonLandingFromOrbit-v0`, PPO |
 |---|---|
 | ![ToMoon autopilot](docs/media/ToMoon_autopilot.gif) | ![moon landing by the policy](docs/media/MoonLandingFromOrbit_ppo.gif) |
-| `ToMars-v0`, pilot | `MarsLandingFromOrbit-v0`, pilot |
+| `orbital_gym/ToMars-v0`, pilot | `orbital_gym/MarsLandingFromOrbit-v0`, pilot |
 | ![ToMars autopilot](docs/media/ToMars_autopilot.gif) | ![Mars landing from orbit by the pilot](docs/media/MarsLandingFromOrbit_autopilot.gif) |
 
 ## Developer tools
@@ -325,7 +334,7 @@ judge UI and camera changes without a display. `--pilot random` or
 `--pilot ppo PATH` pick another pilot.
 
 ```bash
-python scripts/snapshot.py --env ToMoon-v1 --site 45 --out /tmp/snap   # then open /tmp/snap/sheet.png
+python scripts/snapshot.py --env orbital_gym/ToMoon-v1 --site 45 --out /tmp/snap   # then open /tmp/snap/sheet.png
 ```
 
 ## Spaces
@@ -341,7 +350,7 @@ python scripts/snapshot.py --env ToMoon-v1 --site 45 --out /tmp/snap   # then op
 **Observation** — `Box((9,), float32)`, normalized: altitude / cutoff, radial
 velocity, tangential velocity (both / orbital velocity), sin & cos of pitch
 above the local horizon, current-stage fuel fraction, stage index, mass
-fraction, episode time fraction. `OrbitAndReturn-v0` appends sin/cos of the
+fraction, episode time fraction. `orbital_gym/OrbitAndReturn-v0` appends sin/cos of the
 pad bearing and the hold progress for `(12,)`.
 
 `info` carries the physical truth every step: altitude, vr/vt, apoapsis,
@@ -350,7 +359,7 @@ periapsis, eccentricity, dynamic pressure, `dv_used`, `dv_remaining`,
 mission, `pad_bearing`, `pad_distance`, `pad_downrange`, `orbit_progress`,
 and `returning`.
 
-`ToMoon-v0`'s observation is `(30,)`: the base 9, six moon/site bearings
+`orbital_gym/ToMoon-v0`'s observation is `(30,)`: the base 9, six moon/site bearings
 and distances, and — because the landing is flown relative to a moving
 moon — a panel of moon-local instruments: log-scaled and last-20-km moon
 altitude, moon-relative sink rate and ground speed, attitude above the
@@ -383,7 +392,7 @@ The full round trip (`--mission return`, easy planet) costs the autopilot
 landing burn to a touchdown ~0.1 km from the pad.
 
 The moon mission flies a dedicated ~10 km/s rocket (`ROCKETS["moon"]`,
-the `ToMoon-v0` default): arrival costs `sqrt(v_inf² + v_esc²)` ≈
+the `orbital_gym/ToMoon-v0` default): arrival costs `sqrt(v_inf² + v_esc²)` ≈
 1.8 km/s at the surface (the moon's own 1.73 km/s escape velocity
 dominates; v_inf ≈ 0.4 km/s on the transfer), and on the 6.9 km/s shared
 rocket the ~4.07 ascent + ~0.57 injection + arrival braking left almost

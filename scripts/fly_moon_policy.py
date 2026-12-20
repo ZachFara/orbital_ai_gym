@@ -25,8 +25,8 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from orbital_gym.practice import LANDING_ENVS
-from orbital_gym_baselines.rl.wrappers import reference_recipe
+from orbital_gym.registry import LANDING_TASKS
+from orbital_gym_baselines.rl.wrappers import landing_start, reference_recipe
 from stable_baselines3 import PPO
 
 
@@ -40,23 +40,25 @@ def fly(
     every: int = 4,
     task: str = "moon",
 ) -> dict[str, Any]:
-    practice = LANDING_ENVS[task](
-        None,
+    practice = LANDING_TASKS[task](
         nominal=True,
         state_noise=0.0,
         render_mode="human" if render else ("rgb_array" if video else None),
     )
     env = reference_recipe(practice, throttle_map=throttle_map, extra_obs=extra_obs)
-    u = practice.env
+    u = practice
     frames: list[Any] = []
-    # 1. the scripted prefix, from the pad, in the raw env
+    # 1. the scripted prefix, from the pad, in the raw env (no start)
+    start = landing_start(practice)
+    u.start = None
     u.reset(options={"site_angle": math.radians(site_deg)})
-    for i, a in enumerate(practice.bank.prefix_actions):
+    for i, a in enumerate(start.starts.prefix_actions):
         _, _, term, trunc, info = u.step(a)
         if video and i % (every * 8) == 0:
             frames.append(u.render())
         assert not (term or trunc), "prefix ended early"
     prefix_return = u.episode_return
+    u.start = start
     # 2. hand over: the policy flies the practice env (through the recipe) from here
     obs, _ = env.reset(options={"handover": True})
     done, n = False, 0
@@ -113,7 +115,9 @@ def main() -> None:
     ap.add_argument("--no-extra-obs", action="store_true")
     ap.add_argument("--throttle-map", default="exp")
     ap.add_argument("--render", action="store_true")
-    ap.add_argument("--task", default="moon", choices=sorted(LANDING_ENVS), help="the landing task")
+    ap.add_argument(
+        "--task", default="moon", choices=sorted(LANDING_TASKS), help="the landing task"
+    )
     ap.add_argument(
         "--video", "--gif", default=None, help="record a single-site flight (.mp4, .gif, ...)"
     )

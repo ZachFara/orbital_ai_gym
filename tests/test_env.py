@@ -20,7 +20,7 @@ def test_gymnasium_api_conformance() -> None:
 
 
 def test_registered_id_and_kwargs() -> None:
-    env = gym.make("TwoStageToOrbit-v0", planet="earth")
+    env = gym.make("orbital_gym/TwoStageToOrbit-v0", planet="earth")
     unwrapped = env.unwrapped
     assert isinstance(unwrapped, OrbitalEnv)
     assert unwrapped.sim.planet.name == "earth"

@@ -19,7 +19,7 @@ def _empty_tank(env: OrbitalEnv[Any]) -> None:
 
 
 def test_registered_id_and_obs_size() -> None:
-    env = gym.make("ToMars-v0")
+    env = gym.make("orbital_gym/ToMars-v0")
     obs, info = env.reset()
     assert obs.shape == (43,)
     assert info["soi"] == "planet"
@@ -147,12 +147,12 @@ def test_mars_autopilot_lands_softly_on_the_target() -> None:
 
 @pytest.mark.parametrize("site", [-2.2, -0.5, 1.0, 2.8])
 def test_mars_autopilot_from_orbit_lands_on_any_site(site: float) -> None:
-    from orbital_gym.practice import LANDING_ENVS
     from orbital_gym_baselines.benchmark import autopilot_policy
 
-    env = LANDING_ENVS["mars"](None, nominal=True, window=None, state_noise=0.0, seed=12345)
+    env_id = "orbital_gym/MarsLandingFromOrbit-v0"
+    env = gym.make(env_id, nominal=True)
     obs, info = env.reset(options={"site_angle": site})
-    pol = autopilot_policy(env, "MarsLandingFromOrbit-v0")
+    pol = autopilot_policy(env, env_id)
     done = False
     while not done:
         obs, _, term, trunc, info = env.step(pol(obs, info))

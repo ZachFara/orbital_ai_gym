@@ -1,6 +1,6 @@
 /**
- * The practice ids MoonLandingFromOrbit-v0/-v1 and MarsLandingFromOrbit-v0: a powered landing from a parking
- * orbit, started from shipped expert states (port of orbital_gym/practice.py: LandingEnv, FromOrbit). The
+ * The practice ids orbital_gym/MoonLandingFromOrbit-v0/-v1 and orbital_gym/MarsLandingFromOrbit-v0: a powered landing from a parking
+ * orbit, started from shipped expert states (port of orbital_gym/starts.py: LandingFromOrbit). The
  * ids are the native task (decision 0012): the mission's observation plus the window left, its action, its
  * reward; the training aids are in recipe.ts.
  *
@@ -89,7 +89,7 @@ export async function loadBank(url: string | URL): Promise<StartBank> {
 // --- tasks and reward -----------------------------------------------------------------
 
 interface Task {
-  mission: "ToMoon-v0" | "ToMoon-v1" | "ToMars-v0";
+  mission: "orbital_gym/ToMoon-v0" | "orbital_gym/ToMoon-v1" | "orbital_gym/ToMars-v0";
   maxSteps: number;
   onSite: string;
   soft: string[];
@@ -98,7 +98,7 @@ interface Task {
 }
 
 const MOON: Task = {
-  mission: "ToMoon-v0",
+  mission: "orbital_gym/ToMoon-v0",
   maxSteps: 12_000,
   onSite: "landed_moon_site",
   soft: ["landed_moon", "landed_moon_site"],
@@ -107,10 +107,10 @@ const MOON: Task = {
 };
 
 export const PRACTICE_TASKS: Record<string, Task> = {
-  "MoonLandingFromOrbit-v0": MOON,
-  "MoonLandingFromOrbit-v1": { ...MOON, mission: "ToMoon-v1" },
-  "MarsLandingFromOrbit-v0": {
-    mission: "ToMars-v0",
+  "orbital_gym/MoonLandingFromOrbit-v0": MOON,
+  "orbital_gym/MoonLandingFromOrbit-v1": { ...MOON, mission: "orbital_gym/ToMoon-v1" },
+  "orbital_gym/MarsLandingFromOrbit-v0": {
+    mission: "orbital_gym/ToMars-v0",
     maxSteps: 20_000,
     onSite: "landed_mars_site",
     soft: ["landed_mars", "landed_mars_site"],

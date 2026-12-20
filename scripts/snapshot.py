@@ -1,8 +1,8 @@
 """Fly one mission headless and save what the camera saw: PNG keyframes, a
 contact sheet and a camera log, so a UI change can be judged without a display.
 
-    python scripts/snapshot.py --env ToMoon-v1 --out /tmp/snap
-    python scripts/snapshot.py --env MoonLandingFromOrbit-v0 --pilot ppo models/<run>/best.zip --site 45 --out /tmp/snap
+    python scripts/snapshot.py --env orbital_gym/ToMoon-v1 --out /tmp/snap
+    python scripts/snapshot.py --env orbital_gym/MoonLandingFromOrbit-v0 --pilot ppo models/<run>/best.zip --site 45 --out /tmp/snap
 
 Frames are saved at every pilot mode change, every `--every` steps and (every
 few frames) over the last `--tail` steps, where landings happen. Outputs in

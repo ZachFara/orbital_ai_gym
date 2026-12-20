@@ -10,7 +10,7 @@ SPIN = np.array([-1.0, 0.0, 1.0], dtype=np.float32)  # throttle 0, point at hori
 
 
 def test_registered_id_and_obs_size() -> None:
-    env = gym.make("ToMoon-v0")
+    env = gym.make("orbital_gym/ToMoon-v0")
     obs, _ = env.reset()
     assert obs.shape == (30,)
     env.close()

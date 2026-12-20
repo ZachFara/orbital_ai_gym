@@ -59,6 +59,11 @@ Tool versions and the dev extra are in `pyproject.toml`.
 
 ## Gotchas and conventions learned so far
 
+- Env ids are namespaced: `gym.make("orbital_gym/ToMoon-v1")`; the bare ids do not exist (decision 0015).
+  Golden and replay files keep the short name (`tests/golden/ToMoon-v1.json`, `parity.stem`). The version
+  lives in `VERSION`; change it with `python tools/set_version.py X.Y.Z`, never by hand. Do not tag or publish:
+  a `v*` tag runs the release workflow, which is the owner's.
+
 - The env's hover-relative throttle (`hover_control=True`) maps `a0` through
   `hover * exp(3 a0)`; `a0 <= -0.98` is engine-off. Policies with an
   unbounded Gaussian mean get trapped at "off"; the trainer bounds the mean.

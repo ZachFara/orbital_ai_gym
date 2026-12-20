@@ -17,7 +17,7 @@ import orbital_gym  # noqa: F401  (registers the ids)
 from orbital_gym_baselines.rl.wrappers import reference_recipe
 
 tag, ckpt = sys.argv[1], sys.argv[2]
-env_id = f"MoonLandingFromOrbit-{tag}"
+env_id = f"orbital_gym/MoonLandingFromOrbit-{tag}"
 model = PPO.load(ckpt, device="cpu")
 
 
@@ -50,5 +50,5 @@ for env, seeds, k in ((nominal, [100, 101], 6), (reference_recipe(gym.make(env_i
         pairs += fly(env, s, k)[0]
 pairs = pairs[:: -(-len(pairs) // 450)]  # keep the fixture small
 print(len(pairs), "pairs;", [(o["termination"], o["steps"]) for o in outcomes])
-out = {"envId": env_id, "pairs": pairs, "outcomes": outcomes}
+out = {"envId": env_id.split("/")[-1],  # fixture keeps the short id "pairs": pairs, "outcomes": outcomes}
 (Path(__file__).parent / f"policy_{tag}.json").write_text(json.dumps(out))

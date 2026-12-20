@@ -1,16 +1,39 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "orbital-gym"
-version = "0.1.0"
+version = "1.0.0.dev0"
 description = "2D rocket missions as Gymnasium environments: orbit, return, Moon, Mars, and a landing practice ladder."
+readme = "README.md"
 requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Zachariah Farahany" }]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Science/Research",
+    "Intended Audience :: Education",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Operating System :: OS Independent",
+]
+keywords = ["gymnasium", "reinforcement-learning", "rocket", "orbital-mechanics", "environment"]
 dependencies = [
     "gymnasium>=1.0",
     "numpy>=1.24",
+    "typing-extensions>=4.12",  # TypeVar defaults (OrbitalEnv is generic)
 ]
+
+[project.urls]
+Homepage = "https://github.com/ZachFara/orbital_ai_gym"
+Repository = "https://github.com/ZachFara/orbital_ai_gym"
+Issues = "https://github.com/ZachFara/orbital_ai_gym/issues"
+Changelog = "https://github.com/ZachFara/orbital_ai_gym/releases"
 
 [project.optional-dependencies]
 render = ["pygame>=2.5"]

@@ -16,10 +16,10 @@ from tests import parity
 from tests.parity import diff, report
 
 SLOW = {
-    "ToMars-v0",
-    "MoonLandingFromOrbit-v0",
-    "MarsLandingFromOrbit-v0",
-    "MoonLandingFromOrbit-v1",
+    "orbital_gym/ToMars-v0",
+    "orbital_gym/MoonLandingFromOrbit-v0",
+    "orbital_gym/MarsLandingFromOrbit-v0",
+    "orbital_gym/MoonLandingFromOrbit-v1",
 }
 
 
@@ -32,7 +32,7 @@ def _check(env_id: str, section: str, new: object) -> None:
     golden = parity.load(env_id)
     changes = diff(golden[section], new, section, parity.OBS_TOL)
     assert not changes, (
-        f"{env_id} drifted from tests/golden/{env_id}.json ({len(changes)} differences):\n"
+        f"{env_id} drifted from tests/golden/{parity.stem(env_id)}.json ({len(changes)} differences):\n"
         f"{report(changes)}\nIf intended: python tools/update_goldens.py, and say why in the PR."
     )
 
