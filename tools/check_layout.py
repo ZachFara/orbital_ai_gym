@@ -31,6 +31,7 @@ ALLOWED_ROOT_FILES = {
     "Makefile",
     "PROGRESS.md",
     "README.md",
+    "VERSION",
     "pyproject.toml",
     "uv.lock",
 }

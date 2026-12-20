@@ -1,16 +1,38 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "orbital-gym-baselines"
-version = "0.1.0"
+version = "1.0.0.dev0"
 description = "Baselines for orbital-gym: scripted pilots, the RL training aids and trainer, the benchmark protocol."
+readme = "README.md"
 requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Zachariah Farahany" }]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Science/Research",
+    "Intended Audience :: Education",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Operating System :: OS Independent",
+]
+keywords = ["gymnasium", "reinforcement-learning", "baselines", "benchmark", "ppo", "rocket"]
 dependencies = [
-    "orbital-gym",
+    "orbital-gym>=1.0.0.dev0,<2",
     "numpy>=1.24",
 ]
+
+[project.urls]
+Homepage = "https://github.com/ZachFara/orbital_ai_gym"
+Repository = "https://github.com/ZachFara/orbital_ai_gym"
+Issues = "https://github.com/ZachFara/orbital_ai_gym/issues"
+Changelog = "https://github.com/ZachFara/orbital_ai_gym/releases"
 
 [project.optional-dependencies]
 train = ["stable-baselines3>=2.3", "mlflow>=3", "imageio>=2.30", "moviepy>=2.1"]
