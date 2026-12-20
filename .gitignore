@@ -18,3 +18,4 @@ mlflow.db
 
 web/.stage/
 .venv-web/
+space/data/

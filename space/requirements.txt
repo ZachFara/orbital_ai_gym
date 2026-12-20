@@ -1,0 +1,6 @@
+# Until orbital-gym is on PyPI: both packages from one repo revision (pin the sha when deploying).
+orbital-gym @ git+https://github.com/ZachFara/orbital_ai_gym.git#subdirectory=packages/orbital-gym
+orbital-gym-baselines @ git+https://github.com/ZachFara/orbital_ai_gym.git#subdirectory=packages/orbital-gym-baselines
+gradio>=5
+pandas
+huggingface_hub

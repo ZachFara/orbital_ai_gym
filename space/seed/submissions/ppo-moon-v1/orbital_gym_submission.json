@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "name": "PPO reference (v1-legs-ft2)",
+  "author": "orbital-gym",
+  "licence": "mit",
+  "envs": {
+    "orbital_gym/MoonLandingFromOrbit-v1": {
+      "kind": "mlp",
+      "weights": "weights.npz",
+      "activation": "tanh",
+      "obs_clip": 10.0,
+      "obs_eps": 1e-08,
+      "wrappers": {
+        "kind": "reference_recipe"
+      }
+    }
+  }
+}
