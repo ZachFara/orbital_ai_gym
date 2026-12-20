@@ -49,3 +49,33 @@ def test_stage_collects_the_files_without_uploading(tmp_path: Path) -> None:
     assert files == ["README.md", "model.zip", "vecnorm.pkl"]
     card = (tmp_path / "out/moon-lander-v0/README.md").read_text()
     assert card.startswith("---\n") and "library_name: stable-baselines3" in card
+
+
+def _no_network(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    import huggingface_hub
+
+    calls: list[str] = []
+
+    def fake(repo_id: str, filename: str, **kw: object) -> str:
+        calls.append(repo_id)
+        return "/fake/model.zip"
+
+    monkeypatch.setattr(huggingface_hub, "hf_hub_download", fake)
+    return calls
+
+
+def test_missing_local_path_never_touches_the_hub(monkeypatch: pytest.MonkeyPatch) -> None:
+    pytest.importorskip("huggingface_hub")
+    calls = _no_network(monkeypatch)
+    for typo in ("models/foo", "someone/their-repo", "./x", "/abs/none.zip"):
+        with pytest.raises(FileNotFoundError, match="hf://"):
+            resolve_lander(typo)
+    assert calls == []
+
+
+def test_hf_prefix_is_the_only_way_to_the_hub(monkeypatch: pytest.MonkeyPatch) -> None:
+    pytest.importorskip("huggingface_hub")
+    calls = _no_network(monkeypatch)
+    assert resolve_lander("hf://owner/name") == "/fake/model.zip"
+    assert resolve_lander("hf://owner/name@v1") == "/fake/model.zip"
+    assert calls == ["owner/name", "owner/name"]

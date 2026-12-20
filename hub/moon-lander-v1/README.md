@@ -68,7 +68,7 @@ import orbital_gym  # registers the orbital_gym/* ids
 from orbital_gym_baselines.rl.hub import load_lander
 from orbital_gym_baselines.rl.wrappers import reference_recipe
 
-model = load_lander("<owner>/orbital-gym-moon-lander-v1")   # or a local model.zip / folder
+model = load_lander("hf://<owner>/orbital-gym-moon-lander-v1")   # or a local model.zip / folder
 env = reference_recipe(gym.make("orbital_gym/MoonLandingFromOrbit-v1", nominal=True))
 obs, info = env.reset(seed=1000, options={"site_angle": 0.0})
 done, native = False, 0.0
@@ -79,6 +79,8 @@ while not done:
     done = terminated or truncated
 print(info["termination"], info["success"], round(native))   # landed_moon_site True ~541
 ```
+
+**Trust:** loading an SB3 checkpoint unpickles code, which can run anything. Only load repos you trust.
 
 The full mission from the launch pad (scripted ascent, then this policy) is
 `python scripts/fly_moon_policy.py model.zip --task moon-v1 --site 45 --video landing.gif` in a checkout.
@@ -97,7 +99,9 @@ Benchmark protocol (decision 0009: fixed 16-site grid, `nominal=True`, native sc
 | this model | 16 | 100% | 541 | 9997 | 993 | landed_moon_site 16 |
 | scripted autopilot | 16 | 81% | 493 | 8435 | 733 | landed_moon_site 13, landed_moon 3 |
 
-The run's own evaluation (EXPERIMENTS.md, `ppo-v1-legs-ft2`, 32 sites from parking-orbit entry): 94% on site, 97% soft, 3% crash, median miss 2.6 km. The full mission from the launch pad on 48 sites: 94% on site, 96% soft, mean mission return 3034 (the scripted pilot alone: about 3040-3090). The 16-site benchmark grid above reads 100%; quote the 94% as the more conservative figure.
+The run's own evaluation (EXPERIMENTS.md, `ppo-v1-legs-ft2`, 32 sites from parking-orbit entry): 94% on site, 97% soft, 3% crash, median miss 2.6 km. **Trust:** loading an SB3 checkpoint unpickles code, which can run anything. Only load repos you trust.
+
+The full mission from the launch pad on 48 sites: 94% on site, 96% soft, mean mission return 3034 (the scripted pilot alone: about 3040-3090). The 16-site benchmark grid above reads 100%; quote the 94% as the more conservative figure.
 
 ## Limitations
 

@@ -66,8 +66,8 @@ and diagnosis (`python scripts/explog.py` prints the table); [EXPERIMENTS.md](..
 ## Reference landers on the Hugging Face Hub
 
 Model cards for the two reference landers (v0 `ppo-zem-v15-polish`, v1 `ppo-v1-legs-ft2`) are in
-[`hub/`](../hub/). `load_lander(path_or_repo_id)` (`orbital_gym_baselines.rl.hub`) returns the SB3 model from a
-local `.zip`, a staged folder or a Hub repo id (`pip install "orbital-gym-baselines[train,hub]"`); fly it through
+[`hub/`](../hub/). `load_lander(path_or_hf_id)` (`orbital_gym_baselines.rl.hub`) returns the SB3 model from a
+local `.zip`, a staged folder or a Hub repo written `hf://owner/name[@revision]` (anything without `hf://` is a local path and never touches the network; loading unpickles the checkpoint, so only load repos you trust; `pip install "orbital-gym-baselines[train,hub]"`); fly it through
 `reference_recipe(env)`. `python tools/hub_upload.py` stages a lander's files and prints what it would upload;
 only `--push` (with a real `--repo-id`) uploads, and only the owner runs that.
 
