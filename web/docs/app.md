@@ -14,3 +14,17 @@ Modes: Fly; Watch autopilot (the recorded Python pilot, `tests/golden/replays`, 
 
 Replays, start banks and policies are lazy `import.meta.glob` assets: only the chosen mission's files are fetched.
 Not tested: Safari, a real phone.
+
+## Sharing media (MIT-911)
+
+- **Save clip** (end card, every mode): replays the finished run offscreen at 576x324 (the compact HUD layout, which needs under 640 px wide) or 720x720 and records about
+  15 s with `MediaRecorder` (MP4 where the browser offers it, else WebM). A survey pass (`src/app/schedule.ts`) gives
+  launch, staging, thrust, low passes and the last seconds real-time-ish frames and flies through coasts. A title card
+  opens the clip and the outcome card closes it. `VITE_WATERMARK` (build time, default empty) adds a small corner text.
+  A Fly run replays its own action log, so the clip is the exact flight. No GIF: a dependency-free encoder is
+  possible but 15 s at this size would be several MB, so video is the format.
+- **Link previews**: `index.html` has Open Graph and Twitter card tags. Build with `SITE_URL=https://host/path/`
+  (trailing slash) to make `og:url` and `og:image` absolute; with it empty (the default) `og:url` is dropped and
+  `og:image` is the relative `preview.png`. `public/preview.png` (1200x630) is made from a real frame by
+  `scripts/make_preview.sh` (headless Chrome on `/?preview`); rerun it when the look changes.
+- Hosting proposal: `docs/decisions/0014-web-hosting.md` (awaiting the owner).

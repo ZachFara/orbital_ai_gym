@@ -91,19 +91,23 @@ export class Renderer {
   private pointers = new Map<number, { x: number; y: number }>();
   private cleanup: (() => void)[] = [];
 
-  constructor(private canvas: HTMLCanvasElement) {
+  /** `size` makes an offscreen renderer of that exact pixel size (clip export): no DOM listeners, no devicePixelRatio. */
+  constructor(
+    private canvas: HTMLCanvasElement,
+    private size?: [number, number],
+  ) {
     this.ctx = canvas.getContext("2d")!;
     this.resize();
-    this.attach();
+    if (!size) this.attach();
   }
 
   // --- lifecycle / input ------------------------------------------------------
 
   resize(): void {
-    const r = this.canvas.getBoundingClientRect();
+    const r = this.size ? { width: this.size[0], height: this.size[1] } : this.canvas.getBoundingClientRect();
     this.w = Math.max(200, r.width || 960);
     this.h = Math.max(200, r.height || 720);
-    this.dpr = window.devicePixelRatio || 1;
+    this.dpr = this.size ? 1 : window.devicePixelRatio || 1;
     this.canvas.width = Math.round(this.w * this.dpr);
     this.canvas.height = Math.round(this.h * this.dpr);
     this.camera.resize(this.w, this.h);
